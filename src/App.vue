@@ -18,7 +18,7 @@ import {
 } from "./model";
 import CalendarView from "./CalendarView.vue";
 import EditorView from "./EditorView.vue";
-import ItemList from "./ItemList.vue";
+import OverdueView from "./OverdueView.vue";
 
 const view = ref<View>("card"),
   now = ref(Date.now());
@@ -32,7 +32,7 @@ const selected = computed(() => {
 const summary = ref<Summary>({ next: null, overdue: 0 }),
   active = ref<Reminder | null>(null);
 const listView = ref<"calendar" | "overdue" | null>(null);
-const overdueEnd = ref(Date.now() + 1);
+const overdueView = ref<InstanceType<typeof OverdueView>>();
 const revision = ref(0),
   day = computed(() => new Date(now.value)),
   first = computed(() => summary.value.next);
@@ -77,7 +77,6 @@ async function refresh() {
     if (token === seq) {
       summary.value = data;
       now.value = Date.now();
-      overdueEnd.value = now.value + 1;
       revision.value++;
     }
   } catch (e) {
@@ -183,6 +182,7 @@ async function leaveEditor(saved = false) {
   } else await go(formOrigin, formFocus);
 }
 async function back() {
+  if (view.value === "overdue") { await overdueView.value?.back(); return; }
   if (view.value === "detail" && busy.value) return;
   if (view.value === "editor") {
     await editor.value?.back();
@@ -403,26 +403,15 @@ onUnmounted(() => {
       @back="leaveEditor()"
       @saved="leaveEditor(true)"
     />
-    <section
+    <OverdueView
       v-if="listView === 'overdue'"
       v-show="view === 'overdue'"
-      class="panel"
-    >
-      <header class="bar">
-        <button id="overdue-back" class="icon" aria-label="返回" @click="back">
-          ‹
-        </button>
-        <h1>逾期提醒</h1>
-      </header>
-      <ItemList
-        :start="0"
-        :end="overdueEnd"
-        :completed="false"
-        :revision="revision"
-        overdue
-        @open="openItem"
-      />
-    </section>
+      ref="overdueView"
+      :revision="revision"
+      @open="openItem"
+      @notice="flash"
+      @back="go('card', 'card-item')"
+    />
     <section v-if="view === 'detail' && active" class="panel detail">
       <header class="bar">
         <button id="detail-back" class="icon" aria-label="返回" @click="back">

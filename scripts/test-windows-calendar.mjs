@@ -2,6 +2,7 @@
 // data live in a temporary directory owned by this run.
 import { exerciseSeries, exerciseCardLabels } from "./test-windows-series.mjs";
 import { exerciseCenter } from "./test-windows-center.mjs";
+import { exerciseOverdue } from "./test-windows-overdue.mjs";
 import { exerciseRecovery } from "./test-windows-recovery.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -317,6 +318,7 @@ async function main() {
     const fixture = new DatabaseSync(dbPath);
     try {
       fixture.exec("UPDATE reminders SET done=due WHERE (id LIKE 'busy-%' OR id LIKE 'resume-%') AND done IS NULL");
+      await exerciseOverdue({ db: fixture, evaluate, waitFor, child });
     } finally {
       fixture.close();
     }

@@ -57,6 +57,31 @@ async fn page(
     state.db()?.page(start, end, completed, index)
 }
 #[tauri::command]
+async fn overdue_page(
+    state: State<'_, Core>,
+    token: Option<String>,
+    series: Option<String>,
+    index: u32,
+) -> Result<store::overdue::Page> {
+    state
+        .db()?
+        .overdue_page(now(), token.as_deref(), series.as_deref(), index)
+}
+#[tauri::command]
+async fn overdue_select(
+    app: AppHandle,
+    state: State<'_, Core>,
+    token: String,
+    action: store::overdue::Selection,
+) -> Result<usize> {
+    let changed = state.db()?.overdue_select(&token, action, now())?;
+    if changed > 0 {
+        state.wake();
+        let _ = app.emit("reminders-changed", ());
+    }
+    Ok(changed)
+}
+#[tauri::command]
 async fn change(app: AppHandle, state: State<'_, Core>, action: Change) -> Result<()> {
     state.db()?.change(action, now())?;
     state.wake();
@@ -174,6 +199,8 @@ fn main() {
         )))
         .invoke_handler(tauri::generate_handler![
             summary,
+            overdue_page,
+            overdue_select,
             repeat_rule,
             counts,
             page,

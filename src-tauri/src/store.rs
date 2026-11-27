@@ -1,3 +1,4 @@
+pub mod overdue;
 use chrono::Datelike;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -229,6 +230,7 @@ impl Store {
             BEGIN DELETE FROM center_queue WHERE id=OLD.id; END;
             CREATE TEMP TRIGGER center_deleted AFTER DELETE ON main.reminders
             BEGIN DELETE FROM center_queue WHERE id=OLD.id; END;").map_err(error)?;
+        overdue::initialize(&conn)?;
         Ok(Self(conn))
     }
     pub fn summary(&self, at: i64) -> Result<Summary> {

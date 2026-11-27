@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { nextTick, onUnmounted, ref, watch } from "vue";
-import { db, clock, repeatTag, shortDate, type Reminder } from "./model";
+import { db, clock, repeatTag, type Reminder } from "./model";
 const props = defineProps<{
   start: number;
   end: number;
   completed: boolean;
   revision: number;
-  overdue?: boolean;
 }>();
 const emit = defineEmits<{ open: [item: Reminder] }>();
 const rows = ref<Reminder[]>([]);
@@ -63,7 +62,7 @@ watch(
     const reset =
       start !== previous[0] ||
       completed !== previous[2] ||
-      (!props.overdue && end !== previous[1]);
+      end !== previous[1];
     if (reset) {
       rows.value = [];
       pages.value = 0;
@@ -88,7 +87,6 @@ onUnmounted(() => {
       @click="emit('open', item)"
     >
       <span class="item-time">
-        <template v-if="overdue">{{ shortDate(new Date(item.due)) }}</template>
         {{ clock(item.due) }}
       </span>
       <span v-if="repeatTag(item)" class="repeat-tag">{{ repeatTag(item) }}</span>
@@ -106,9 +104,7 @@ onUnmounted(() => {
       {{
         completed
           ? "当天没有已完成事项"
-          : overdue
-            ? "没有逾期提醒"
-            : "当天没有待办提醒"
+          : "当天没有待办提醒"
       }}
     </p>
   </div>
