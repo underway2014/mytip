@@ -1,0 +1,5 @@
+{
+  "identifier": "center-window",
+  "windows": ["center-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

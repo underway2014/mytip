@@ -1,0 +1,496 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  db,
+  clock,
+  midnight,
+  relative,
+  repeatChoice,
+  repeatLabels,
+  repeatTag,
+  weekdays,
+  type Summary,
+  type Reminder,
+  type View,
+} from "./model";
+import CalendarView from "./CalendarView.vue";
+import EditorView from "./EditorView.vue";
+import ItemList from "./ItemList.vue";
+
+const view = ref<View>("card"),
+  now = ref(Date.now());
+// An explicit choice denotes a local calendar date, even after a time zone change.
+const browsedDay = ref<[number, number, number] | null>(null);
+const today = computed(() => +midnight(new Date(now.value)));
+const selected = computed(() => {
+  const currentDay = today.value;
+  return browsedDay.value ? +new Date(...browsedDay.value) : currentDay;
+});
+const summary = ref<Summary>({ next: null, overdue: 0 }),
+  active = ref<Reminder | null>(null);
+const listView = ref<"calendar" | "overdue" | null>(null);
+const overdueEnd = ref(Date.now() + 1);
+const revision = ref(0),
+  day = computed(() => new Date(now.value)),
+  first = computed(() => summary.value.next);
+const failure = ref(""),
+  notice = ref(""),
+  busy = ref(false),
+  deleting = ref(false),
+  menu = ref(false);
+const activeRepeat = computed(() => repeatChoice(active.value));
+const detailRule = ref("");
+const endingSeries = computed(() => !!activeRepeat.value && active.value?.done === null);
+const editor = ref<InstanceType<typeof EditorView>>(),
+  editorDay = ref(selected.value);
+let formOrigin: View = "card",
+  detailOrigin: View = "card",
+  formFocus = "",
+  detailFocus = "";
+let visible = true,
+  seq = 0,
+  minuteTimer: number | undefined,
+  noticeTimer: number | undefined;
+let layoutQueue: Promise<unknown> = Promise.resolve();
+const unlisten: UnlistenFn[] = [];
+function resize(moved = false) {
+  const target = view.value;
+  layoutQueue = layoutQueue
+    .catch(() => {})
+    .then(() => {
+      if (view.value === target && isTauri())
+        return invoke("layout", { view: target, moved });
+    })
+    .catch((e) => {
+      failure.value = String(e);
+    });
+  return layoutQueue;
+}
+async function refresh() {
+  if (!visible) return;
+  const token = ++seq;
+  try {
+    const data = await db.summary();
+    if (token === seq) {
+      summary.value = data;
+      now.value = Date.now();
+      overdueEnd.value = now.value + 1;
+      revision.value++;
+    }
+  } catch (e) {
+    if (token === seq) failure.value = String(e);
+  }
+}
+function tick() {
+  clearTimeout(minuteTimer);
+  if (!visible) return;
+  now.value = Date.now();
+  const due = first.value?.due;
+  let delay = 60000 - (now.value % 60000);
+  if (due && due > now.value - 60000 && due < now.value + 1800000) {
+    const boundary = (((due - now.value) % 60000) + 60000) % 60000;
+    delay = Math.min(delay, boundary || 60000);
+  }
+  minuteTimer = window.setTimeout(tick, delay + 3);
+}
+function setVisible(value: boolean) {
+  if (visible === value) return;
+  visible = value;
+  if (value) {
+    void resize();
+    void refresh().then(tick);
+  } else {
+    clearTimeout(minuteTimer);
+    seq++;
+  }
+}
+function flash(text: string) {
+  notice.value = text;
+  clearTimeout(noticeTimer);
+  noticeTimer = window.setTimeout(() => (notice.value = ""), 1600);
+}
+async function go(target: View, focus = "") {
+  if (target === "card") listView.value = null;
+  if (target === "calendar" || target === "overdue") listView.value = target;
+  view.value = target;
+  menu.value = false;
+  deleting.value = false;
+  failure.value = "";
+  await nextTick();
+  await resize();
+  if (view.value !== target) return;
+  if (focus) {
+    const fallback = target === "calendar" ? "day-" + selected.value : "overdue-back";
+    (document.getElementById(focus) ?? document.getElementById(fallback))?.focus();
+  }
+}
+function openCalendar() {
+  now.value = Date.now();
+  browsedDay.value = null;
+  void go("calendar", "day-" + selected.value);
+}
+function selectDay(time: number) {
+  const date = new Date(time);
+  browsedDay.value = time === today.value
+    ? null
+    : [date.getFullYear(), date.getMonth(), date.getDate()];
+}
+async function openItem(item: Reminder) {
+  detailOrigin = view.value;
+  detailFocus = view.value === "card" ? "card-item" : "row-" + item.id;
+  active.value = item;
+  const choice = repeatChoice(item);
+  detailRule.value = repeatLabels[choice];
+  void go("detail", "detail-back");
+  if (choice) {
+    try {
+      const rule = await db.repeatRule(item.id);
+      if (active.value?.id === item.id) detailRule.value = rule;
+    } catch (e) {
+      if (view.value === "detail" && active.value?.id === item.id) failure.value = String(e);
+    }
+  }
+}
+function add(fromDay = false) {
+  if (view.value === "editor") {
+    document.getElementById("title")?.focus();
+    return;
+  }
+  formOrigin = view.value;
+  formFocus = document.activeElement?.id ?? "";
+  if (view.value !== "detail") active.value = null;
+  editorDay.value = fromDay ? selected.value : +midnight(new Date());
+  editing.value = false;
+  void go("editor");
+}
+const editing = ref(false);
+function edit() {
+  editing.value = true;
+  formOrigin = "detail";
+  formFocus = "more";
+  editorDay.value = +midnight(new Date(active.value!.due));
+  void go("editor");
+}
+async function leaveEditor(saved = false) {
+  if (saved) {
+    await refresh();
+    if (editing.value) await go(detailOrigin, detailFocus);
+    else await go(formOrigin, formFocus);
+    flash(editing.value ? "已保存" : "已添加");
+  } else await go(formOrigin, formFocus);
+}
+async function back() {
+  if (view.value === "detail" && busy.value) return;
+  if (view.value === "editor") {
+    await editor.value?.back();
+    return;
+  }
+  if (view.value === "detail") {
+    if (deleting.value || menu.value) {
+      deleting.value = false;
+      menu.value = false;
+      await nextTick();
+      document.getElementById("more")?.focus();
+      return;
+    }
+    await go(detailOrigin, detailFocus);
+    return;
+  }
+  if (view.value !== "card")
+    await go("card", view.value === "calendar" ? "date" : "card-item");
+}
+async function act(kind: "snooze" | "complete" | "delete" | "skip" | "endseries") {
+  if (busy.value || !active.value) return;
+  busy.value = true;
+  try {
+    await db.change({ kind, id: active.value.id });
+    await refresh();
+    const target =
+      detailOrigin === "overdue" && !summary.value.overdue
+        ? "card"
+        : detailOrigin;
+    await go(
+      target,
+      target === "calendar"
+        ? "day-" + selected.value
+        : target === "overdue"
+          ? "overdue-back"
+          : "date",
+    );
+    flash({
+      snooze: "已延后 10 分钟", complete: "已完成", delete: "已删除",
+      skip: "已跳过本次", endseries: "已结束重复",
+    }[kind]);
+  } catch (e) {
+    failure.value = "操作失败，请重试。" + String(e);
+  } finally {
+    busy.value = false;
+  }
+}
+function key(e: KeyboardEvent) {
+  if (e.key === "Escape" && !e.isComposing) {
+    e.preventDefault();
+    void back();
+  }
+}
+async function hideToTray() {
+  try {
+    await getCurrentWindow().close();
+  } catch (e) {
+    failure.value = "无法收起到托盘。" + String(e);
+  }
+}
+function pageVisibility() {
+  setVisible(!document.hidden);
+}
+function openFirst() {
+  if (summary.value.overdue > 1) void go("overdue", "overdue-back");
+  else if (first.value) openItem(first.value);
+  else add();
+}
+let dragOrigin: { x: number; y: number } | null = null;
+function drag(e: PointerEvent) {
+  if (!dragOrigin || !(e.buttons & 1)) return;
+  if (Math.hypot(e.screenX - dragOrigin.x, e.screenY - dragOrigin.y) < 4)
+    return;
+  dragOrigin = null;
+  if (isTauri())
+    void getCurrentWindow()
+      .startDragging()
+      .catch((e) => (failure.value = String(e)));
+}
+onMounted(async () => {
+  document.addEventListener("keydown", key);
+  document.addEventListener("visibilitychange", pageVisibility);
+  if (!isTauri()) {
+    failure.value = "请从桌角日历桌面应用打开";
+    return;
+  }
+  try {
+    unlisten.push(
+      await listen("reminders-changed", () => {
+        void refresh().then(tick);
+      }),
+    );
+    unlisten.push(
+      await listen<boolean>("calendar-visible", (e) => setVisible(e.payload)),
+    );
+    unlisten.push(
+      await listen("clock-changed", () => {
+        if (visible) void refresh().then(tick);
+      }),
+    );
+    unlisten.push(await listen<string>("desktop-error", e => { failure.value = e.payload; }));
+    unlisten.push(await listen("screen-changed", () => void resize()));
+    unlisten.push(
+      await listen("drag-ended", () => {
+        if (view.value === "card") void resize(true);
+      }),
+    );
+    unlisten.push(await listen("backup-restored", async () => {
+      active.value = null;
+      browsedDay.value = null;
+      await go("card", "date");
+      await refresh();
+      tick();
+    }));
+    unlisten.push(await listen("view-due", async () => {
+      await refresh();
+      if (view.value !== "editor" && summary.value.overdue) {
+        await go("overdue", "overdue-back");
+      }
+    }));
+    unlisten.push(await listen("open-editor", () => add()));
+    await refresh();
+    tick();
+  } catch (e) {
+    failure.value = String(e);
+  } finally {
+    await invoke("ready");
+  }
+});
+onUnmounted(() => {
+  for (const stop of unlisten) stop();
+  clearTimeout(minuteTimer);
+  clearTimeout(noticeTimer);
+  document.removeEventListener("keydown", key);
+  document.removeEventListener("visibilitychange", pageVisibility);
+});
+</script>
+<template>
+  <main :class="['sheet', view === 'card' ? 'compact' : 'expanded']">
+    <section v-if="view === 'card'" class="card">
+      <header class="cardhead">
+        <div
+          class="drag"
+          @pointerdown.left="
+            dragOrigin = { x: $event.screenX, y: $event.screenY }
+          "
+          @pointermove="drag"
+          @pointerup="dragOrigin = null"
+          @pointercancel="dragOrigin = null"
+        >
+          <span class="month">{{ day.getMonth() + 1 }} 月</span>
+          <span class="weekday">{{ weekdays[day.getDay()] }}</span>
+        </div>
+        <button
+          class="quick icon"
+          aria-label="添加提醒"
+          id="quick-add"
+          @click="add()"
+        >
+          ＋
+        </button>
+        <button
+          id="hide-to-tray"
+          class="quick icon"
+          aria-label="收起到托盘"
+          title="收起到托盘"
+          @click="hideToTray"
+        >×</button>
+      </header>
+      <button
+        id="date"
+        class="bigdate"
+        aria-label="打开月历"
+        @click="openCalendar"
+      >
+        {{ day.getDate() }}
+      </button>
+      <button id="card-item" class="agenda" @click="openFirst">
+        <template v-if="summary.overdue > 1">
+          <span class="late">有 {{ summary.overdue }} 条逾期提醒</span>
+          <span class="end">›</span>
+        </template>
+        <template v-else-if="first">
+          <time>{{ clock(first.due) }}</time>
+          <span v-if="repeatTag(first)" class="repeat-tag">{{ repeatTag(first) }}</span>
+          <span class="truncate" :title="first.title">{{ first.title }}</span>
+          <small
+            :class="{
+              late: first.due <= now,
+              soon: first.due > now && first.due - now <= 1800000,
+            }"
+          >
+            {{ relative(first.due, now) }}
+          </small>
+        </template>
+        <template v-else>
+          <span class="addsign">＋</span>
+          <span>添加提醒</span>
+        </template>
+      </button>
+    </section>
+    <CalendarView
+      v-if="listView === 'calendar'"
+      v-show="view === 'calendar'"
+      :selected="selected"
+      :now="now"
+      :revision="revision"
+      @select="selectDay"
+      @open="openItem"
+      @add="add(true)"
+      @back="back"
+    />
+    <EditorView
+      v-if="view === 'editor'"
+      ref="editor"
+      :item="editing ? active : null"
+      :day="editorDay"
+      @back="leaveEditor()"
+      @saved="leaveEditor(true)"
+    />
+    <section
+      v-if="listView === 'overdue'"
+      v-show="view === 'overdue'"
+      class="panel"
+    >
+      <header class="bar">
+        <button id="overdue-back" class="icon" aria-label="返回" @click="back">
+          ‹
+        </button>
+        <h1>逾期提醒</h1>
+      </header>
+      <ItemList
+        :start="0"
+        :end="overdueEnd"
+        :completed="false"
+        :revision="revision"
+        overdue
+        @open="openItem"
+      />
+    </section>
+    <section v-if="view === 'detail' && active" class="panel detail">
+      <header class="bar">
+        <button id="detail-back" class="icon" aria-label="返回" @click="back">
+          ‹
+        </button>
+        <h1>提醒详情</h1>
+        <button
+          id="more"
+          class="icon"
+          aria-label="更多操作"
+          :aria-expanded="menu"
+          @click="menu = !menu"
+        >
+          ⋯
+        </button>
+      </header>
+      <div v-if="menu" class="more">
+        <button v-if="!active.done" @click="edit">{{ activeRepeat ? "编辑本次" : "编辑" }}</button>
+        <button v-if="endingSeries" :disabled="busy" @click="act('skip')">跳过本次</button>
+        <button
+          @click="
+            deleting = true;
+            menu = false;
+          "
+        >
+          {{ endingSeries ? "结束重复" : "删除" }}
+        </button>
+      </div>
+      <template v-if="deleting">
+        <h2>{{ endingSeries ? "结束这组重复提醒？" : "删除这条提醒？" }}</h2>
+        <p v-if="endingSeries" class="detaildate">将移除这组尚未完成的提醒，保留已完成记录。</p>
+        <div class="actions">
+          <button class="secondary" @click="back">取消</button>
+          <button class="danger" :disabled="busy" @click="act(endingSeries ? 'endseries' : 'delete')">
+            {{ endingSeries ? "结束重复" : "确认删除" }}
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <h2 class="fulltitle">{{ active.title }}</h2>
+        <p class="detaildate">
+          {{
+            new Date(active.due).toLocaleDateString("zh-CN", {
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+              weekday: "short",
+            })
+          }}
+          · {{ clock(active.due) }}
+        </p>
+        <p class="detaildate repeat-rule">{{ detailRule }}</p>
+        <p v-if="active.notificationFailed" class="error">请检查系统通知设置</p>
+        <p v-if="active.done" class="status">✓ 已完成</p>
+        <div v-else class="actions">
+          <button class="primary" :disabled="busy" @click="act('complete')">
+            {{ activeRepeat ? "完成本次" : "完成" }}
+          </button>
+          <button class="secondary" :disabled="busy" @click="act('snooze')">
+            稍后 10 分钟
+          </button>
+        </div>
+      </template>
+    </section>
+    <div v-if="failure" role="alert" class="alert">
+      {{ failure }}
+      <button aria-label="关闭提示" @click="failure = ''">×</button>
+    </div>
+    <div role="status" class="toast" :class="{ on: notice }">{{ notice }}</div>
+  </main>
+</template>

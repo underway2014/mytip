@@ -1,0 +1,5 @@
+{
+  "productName": "MyTip Regression",
+  "identifier": "app.mytip.calendar.regression",
+  "app": { "appDirectoriesOverride": "./test-profile" }
+}

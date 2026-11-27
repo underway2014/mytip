@@ -1,0 +1,99 @@
+<div id="mytip-motion-preview" lang="zh-CN">
+  <div class="viz-dotted-background mt-stage">
+    <section class="mt-paper" aria-label="桌角日历提醒">
+      <header><span><i data-lucide="calendar-days" aria-hidden="true"></i>桌角日历</span><button type="button" data-action="close" aria-label="收起提醒">×</button></header>
+      <h2>起来活动一下</h2>
+      <p class="mt-time"><time>09:15</time><span aria-hidden="true"> · </span>每小时</p>
+      <footer><button type="button" data-action="done">完成本次</button><button type="button" data-action="later">稍后 10 分钟</button></footer>
+    </section>
+    <output role="status" aria-live="polite"></output>
+  </div>
+  <div class="mt-replay"><button type="button" class="btn"><i data-lucide="rotate-ccw" aria-hidden="true"></i> 重播提醒</button></div>
+</div>
+<style>
+#mytip-motion-preview .mt-stage { min-height:270px; display:grid; place-items:center; padding:16px; }
+#mytip-motion-preview .mt-paper, #mytip-motion-preview output {grid-area:1/1}
+#mytip-motion-preview .mt-paper { --paper:light-dark(#faf8f3,#24231f); --ink:light-dark(#292722,#f2eee4); --soft:light-dark(#625f56,#c2bcaf); --edge:light-dark(#ddd8cc,#48453c); box-sizing:border-box;width:min(340px,100%);padding:16px 20px 20px;background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:13px;box-shadow:0 8px 28px light-dark(#312b201c,#0005);font:14px/1.45 "Microsoft YaHei UI",sans-serif;transform-origin:50% 0%; }
+#mytip-motion-preview header,#mytip-motion-preview header span,#mytip-motion-preview footer {display:flex;align-items:center}
+#mytip-motion-preview header {justify-content:space-between;color:var(--soft);font-size:13px}
+#mytip-motion-preview header span {gap:7px}
+#mytip-motion-preview header svg {width:16px;height:16px}
+#mytip-motion-preview .mt-paper button {font:inherit;cursor:pointer;color:var(--ink);background:transparent}
+#mytip-motion-preview header button {border:0;font-size:21px;padding:0;width:32px;height:32px}
+#mytip-motion-preview h2 {margin:8px 0 4px;font:600 23px/1.4 "Microsoft YaHei UI",sans-serif}
+#mytip-motion-preview .mt-time {margin:0;color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+#mytip-motion-preview footer {gap:8px;margin-top:19px;flex-wrap:wrap}
+#mytip-motion-preview footer button {border:1px solid var(--edge);border-radius:6px;padding:7px 12px}
+#mytip-motion-preview [data-action="done"] {background:var(--ink);color:var(--paper)}
+#mytip-motion-preview .mt-replay {display:flex;justify-content:center;margin-top:10px}
+#mytip-motion-preview [hidden] {display:none}
+@media(pointer:coarse){#mytip-motion-preview .mt-paper button {min-width:44px;min-height:44px}}
+</style>
+<script>
+(() => {
+  const root = document.getElementById("mytip-motion-preview");
+  const paper = root.querySelector(".mt-paper");
+  const status = root.querySelector("output");
+  const replay = root.querySelector(".mt-replay button");
+  let timer, end, remaining, exiting = false, motion;
+  const settings = {seconds:6};
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function pause() {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+      remaining = Math.max(0,end-performance.now());
+    }
+  }
+  function resume() {
+    if (remaining == null || timer !== undefined || paper.hidden || exiting ||
+        paper.matches(":focus-within") || paper.matches(":hover")) return;
+    end = performance.now()+remaining;
+    timer = setTimeout(() => finish("已收起，可在桌角卡片查看"),remaining);
+  }
+  function finish(message) {
+    if (exiting || paper.hidden) return;
+    pause();
+    exiting = true;
+    remaining = undefined;
+    motion?.cancel();
+    const hide = () => {
+      const hadFocus = paper.contains(document.activeElement);
+      paper.hidden = true;
+      status.textContent = message;
+      if (hadFocus) replay.focus();
+    };
+    if (reduced()) hide();
+    else {
+      motion = paper.animate([{opacity:1},{opacity:0, transform:"translateY(-4px)"}],{duration:140,easing:"ease-in"});
+      motion.onfinish = hide;
+    }
+  }
+  function play() {
+    pause();
+    if (motion) { motion.onfinish = null; motion.cancel(); }
+    exiting = false;
+    status.textContent = "";
+    paper.hidden = false;
+    if (!reduced()) motion = paper.animate([
+      {opacity:0,transform:"perspective(600px) translateY(8px) rotateX(-5deg)"},
+      {opacity:1,transform:"perspective(600px) translateY(0) rotateX(0)"}
+    ], {duration:200,easing:"ease-out"});
+    remaining = settings.seconds*1000;
+    resume();
+  }
+  paper.addEventListener("pointerenter",pause);
+  paper.addEventListener("pointerleave",resume);
+  paper.addEventListener("focusin",pause);
+  paper.addEventListener("focusout",() => queueMicrotask(resume));
+  paper.addEventListener("click", e => {
+    const action = e.target.closest("button")?.dataset.action;
+    if (action) finish({done:"本次已完成",later:"已延后至 09:25",close:"已收起，可在桌角卡片查看"}[action]);
+  });
+  replay.addEventListener("click",play);
+  if (globalThis.Tweak) {
+    const tweak = new Tweak({container:paper,onChange:play});
+    tweak.addSlider(settings,"seconds",{label:"停留时长",min:4,max:12,step:1,unit:"秒"});
+  }
+})();
+</script>
