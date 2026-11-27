@@ -1,0 +1,95 @@
+name: Publish desktop installers
+
+on:
+  workflow_run:
+    workflows: [Desktop packages]
+    types: [completed]
+  # On installation or update, also reconcile the most recent published release.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.workflow_run.head_branch }}
+      SOURCE_RUN: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Find successful packages for the tagged commit
+        id: source
+        shell: bash
+        run: |
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            TAG=$(gh api "repos/$GH_REPO/releases" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // empty')
+            [[ -n $TAG ]] || exit 0
+          fi
+          if [[ ! $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unsupported version tag: $TAG" >&2
+            exit 1
+          fi
+          object=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object | [.type,.sha] | @tsv')
+          read -r type sha <<< "$object"
+          while [[ $type == tag ]]; do
+            object=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq '.object | [.type,.sha] | @tsv')
+            read -r type sha <<< "$object"
+          done
+          [[ $type == commit ]]
+          runs=$(gh api --paginate "repos/$GH_REPO/actions/workflows/package.yml/runs?event=push&status=success&head_sha=$sha&per_page=100" --jq '.workflow_runs[] | [.id,.head_branch,.head_repository.full_name] | @tsv')
+          run=$(awk -v tag="$TAG" -v repo="$GH_REPO" -v id="$SOURCE_RUN" '$2 == tag && $3 == repo && (!id || $1 == id) {print $1; exit}' <<< "$runs")
+          if [[ -z $run ]]; then
+            echo "No successful package run found for $TAG ($sha)" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Attach installers to the matching release
+        if: steps.source.outputs.run != ''
+        env:
+          TAG: ${{ steps.source.outputs.tag }}
+          RUN: ${{ steps.source.outputs.run }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=()
+          for platform in windows-x64 macos-universal ubuntu-x64; do
+            gh run download "$RUN" --name "MyTip-$TAG-$platform" --dir "$platform"
+            case "$platform" in
+              windows-x64)     installer=("$platform"/*_"${TAG#v}"_*-setup.exe) ;;
+              macos-universal) installer=("$platform"/*_"${TAG#v}"_*.dmg) ;;
+              ubuntu-x64)      installer=("$platform"/*_"${TAG#v}"_*.deb) ;;
+            esac
+            if [[ ${#installer[@]} != 1 || ! -s ${installer[0]} ]]; then
+              echo "Expected one installer for $TAG on $platform" >&2
+              exit 1
+            fi
+            files+=("${installer[0]}")
+          done
+
+          if existing=$(gh release view "$TAG" --json assets --jq '.assets[].name'); then
+            for file in "${files[@]}"; do
+              if ! grep -Fxq -- "${file##*/}" <<< "$existing"; then
+                gh release upload "$TAG" "$file"
+              fi
+            done
+          else
+            gh release create "$TAG" --verify-tag --title "MyTip $TAG" --generate-notes "${files[@]}"
+          fi

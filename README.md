@@ -58,7 +58,9 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-在 GitHub 的 **Actions → Desktop packages** 打开该标签的运行记录，从 **Artifacts** 下载对应平台的压缩包。解压后即可取得安装包。CI 会从标签读取安装包版本，例如 `v1.0.0` 对应 `1.0.0`。
+三个平台打包成功后，在仓库的 **Releases → 对应标签 → Assets** 可直接下载安装包。CI 从标签读取版本，例如 `v1.0.0` 对应 `1.0.0`。已有的 Release 会保留说明和附件，工作流会补齐缺少的安装包。[查看所有版本](https://github.com/underway2014/mytip/releases)
+
+成功构建的原始压缩包也保存在 **Actions → Desktop packages → Artifacts**。需要补发旧版本时，可在 **Actions → Publish desktop installers → Run workflow** 输入原标签，复用该标签提交上仍可下载的构建产物。
 
 | 下载项 | 构建环境 | 安装包 |
 | --- | --- | --- |
