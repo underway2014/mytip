@@ -99,7 +99,39 @@ html:has(.sheet.compact) { background: transparent; }
 .sheet.compact {
   background: color-mix(in srgb, var(--paper) var(--paper-opacity, 100%), transparent);
 }
-.compact.translucent .card { text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper); }
+/* The paper behind the type stays readable even when the card itself is clear. */
+.compact.translucent {
+  --reading-paper: color-mix(in srgb, var(--paper) 92%, transparent);
+}
+.compact.translucent :is(.month, .weekday, .bigdate > span) {
+  background: var(--reading-paper);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--reading-paper);
+}
+.compact.translucent .bigdate > span {
+  display: inline-block;
+  line-height: 1;
+  border-radius: 4px;
+}
+.compact.translucent .quick {
+  background: var(--reading-paper);
+}
+.compact.translucent .agenda {
+  isolation: isolate;
+  position: relative;
+}
+.compact.translucent .agenda::before {
+  content: "";
+  position: absolute;
+  inset: 5px -4px 0;
+  z-index: -1;
+  border-radius: 5px;
+  background: var(--reading-paper);
+  pointer-events: none;
+}
+.compact.translucent .agenda:hover { background: transparent; }
+.compact.translucent .agenda:hover::before,
+.compact.translucent .quick:hover { background: var(--hover); }
 .card {
   padding: 11px 13px;
   user-select: none;

@@ -305,7 +305,7 @@ async function main() {
       return;
     }
     const restarting = process.argv.includes("--settings-only");
-    await exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath });
+    await exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath, setTheme });
     if (restarting) {
       socket.close();
       await stop();

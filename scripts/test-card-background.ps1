@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][int]$TargetProcessId)
+param([Parameter(Mandatory)][int]$TargetProcessId, [double]$X = 0.5, [double]$Y = (13/14))
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -18,7 +18,7 @@ public class CardBackdrop : Form {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window,out Rect rect);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window,IntPtr after,int x,int y,int w,int h,uint flags);
-  public static string Sample(uint pid) {
+  public static string Sample(uint pid, double x, double y) {
     SetThreadDpiAwarenessContext(new IntPtr(-4));
     IntPtr card = IntPtr.Zero;
     do {
@@ -46,8 +46,8 @@ public class CardBackdrop : Form {
         form.Refresh(); Application.DoEvents(); Thread.Sleep(180);
         g.CopyFromScreen(r.Left-8,r.Top+20,0,0,new Size(1,1));
         if(Math.Abs(pixel.GetPixel(0,0).R - i*255) > 5) throw new Exception("Test backdrop obscured");
-        g.CopyFromScreen(r.Left+(r.Right-r.Left)/2,r.Bottom-(r.Bottom-r.Top)/14,0,0,new Size(1,1));
-        values[i]=pixel.GetPixel(0,0).R;
+        g.CopyFromScreen(r.Left+(int)((r.Right-r.Left)*x),r.Top+(int)((r.Bottom-r.Top)*y),0,0,new Size(1,1));
+        values[i]=pixel.GetPixel(0,0).ToArgb() & 0xffffff;
       }
       return String.Join(",",values);
       } finally { if(!pinned) SetWindowPos(card,new IntPtr(-2),0,0,0,0,0x13); }
@@ -55,4 +55,4 @@ public class CardBackdrop : Form {
   }
 }
 '@
-[CardBackdrop]::Sample($TargetProcessId)
+[CardBackdrop]::Sample($TargetProcessId, $X, $Y)

@@ -395,7 +395,7 @@ onUnmounted(() => {
         aria-label="打开月历"
         @click="openCalendar"
       >
-        {{ day.getDate() }}
+        <span>{{ day.getDate() }}</span>
       </button>
       <button id="card-item" class="agenda" @click="openFirst">
         <template v-if="summary.overdue > 1">

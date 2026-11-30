@@ -5,13 +5,52 @@ import { once } from "node:events";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export function sampleBackdrop(pid) {
+function sampleColors(pid, point) {
   const path = fileURLToPath(new URL("./test-card-background.ps1", import.meta.url));
+  const coordinates = point ? ["-X", String(point.x), "-Y", String(point.y)] : [];
   return execFileSync("powershell.exe", ["-NoProfile","-ExecutionPolicy","Bypass","-File",path,
-    "-TargetProcessId",String(pid)], { encoding:"utf8", windowsHide:true, timeout:15000 }).trim().split(",").map(Number);
+    "-TargetProcessId",String(pid), ...coordinates], { encoding:"utf8", windowsHide:true, timeout:15000 }).trim().split(",").map(Number);
 }
 
-export async function exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath }) {
+export function sampleBackdrop(pid) {
+  return sampleColors(pid).map(rgb => rgb >> 16);
+}
+
+function luminance(rgb) {
+  const linear = rgb.map(channel => {
+    const v = channel / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+async function checkCardContrast({ pid, evaluate, setTheme }) {
+  try {
+    for (const theme of ["light", "dark"]) {
+      await setTheme(theme);
+      const points = await evaluate(`[
+        [".weekday", ".weekday"], [".bigdate > span", ".bigdate"], [".agenda", ".agenda .late"]
+      ].map(([backing, text]) => {
+        const rect = document.querySelector(backing).getBoundingClientRect();
+        const rgb = getComputedStyle(document.querySelector(text)).color.match(/\\d+/g).map(Number);
+        return { text, rgb, x: (rect.left - 1) / innerWidth, y: (rect.top + rect.height / 2) / innerHeight };
+      })`);
+      let minimum = Infinity;
+      for (const point of points) {
+        const ink = luminance(point.rgb);
+        for (const pixel of sampleColors(pid, point)) {
+          const paper = luminance([pixel >> 16, (pixel >> 8) & 255, pixel & 255]);
+          const contrast = (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05);
+          assert.ok(contrast >= 4.5, `${theme} ${point.text} 文字对比度 ${contrast.toFixed(2)}`);
+          minimum = Math.min(minimum, contrast);
+        }
+      }
+      console.log(`${theme} 桌角卡片最低采样对比度 ${minimum.toFixed(2)}:1`);
+    }
+  } finally { await setTheme(null); }
+}
+
+export async function exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath, setTheme }) {
   const send = action => execFileSync("powershell.exe",["-NoProfile","-ExecutionPolicy","Bypass","-File",
         fileURLToPath(new URL("./test-window-message.ps1",import.meta.url)),
         "-TargetProcessId",String(child.pid),"-Action",action], { windowsHide:true, encoding:"utf8", timeout:15000 });
@@ -52,6 +91,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
       const [black, white] = sampleBackdrop(child.pid);
       assert.ok(Math.abs((white-black) - 2.55*n) <= 5, "桌面实际背景 " + [n,black,white]);
     }
+    await checkCardContrast({ pid: child.pid, evaluate, setTheme });
     await settings("document.querySelector('#transparency').dispatchEvent(new Event('change'))");
     await check(async () => (await value()).transparency === 100, "保存透明度");
     await settings("document.querySelector('.scale button').click()");
