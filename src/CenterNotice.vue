@@ -56,6 +56,8 @@ onMounted(async () => {
   await invoke("center_ready");
   open.value = true;
   resume();
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    void invoke("scene_start").catch(console.warn);
 });
 onUnmounted(() => { pause(); unlisten?.(); });
 </script>

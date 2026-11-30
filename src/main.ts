@@ -1,9 +1,14 @@
 import { createApp } from "vue";
 import "./style.css";
 
-const view = window.__MYTIP_CENTER__
-  ? import("./CenterNotice.vue")
-  : new URLSearchParams(location.search).has("settings")
-    ? import("./SettingsView.vue")
-    : import("./App.vue");
+const params = new URLSearchParams(location.search);
+const stage = params.has("stage");
+if (stage) document.documentElement.classList.add("scene-stage");
+const view = stage
+  ? import("./scenes/StageView.vue")
+  : window.__MYTIP_CENTER__
+    ? import("./CenterNotice.vue")
+    : params.has("settings")
+      ? import("./SettingsView.vue")
+      : import("./App.vue");
 view.then(({ default: component }) => createApp(component).mount("#app"));

@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "mytip.ember-fox",
+  "name": "火狐梳毛",
+  "version": "1.0.0",
+  "entry": "scene.js",
+  "model": "character.glb",
+  "preview": "preview.png"
+}

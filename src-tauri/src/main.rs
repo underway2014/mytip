@@ -6,7 +6,9 @@ mod backup_ui;
 mod center;
 mod desktop;
 mod recurrence;
+mod scenes;
 mod settings;
+mod stage;
 mod store;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -207,6 +209,14 @@ fn main() {
             counts,
             page,
             change,
+            scenes::scene_library,
+            scenes::scene_manage,
+            scenes::scene_payload,
+            stage::scene_start,
+            stage::scene_stop,
+            stage::scene_environment,
+            stage::scene_anchor,
+            stage::scene_reveal,
             settings::open_settings,
             settings::read_settings,
             settings::write_setting,
@@ -241,6 +251,14 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if let Some(id) = window.label().strip_prefix("center-") {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    stage::retire(window.app_handle(), id);
+                }
+            }
+            if window.label().starts_with("stage-") {
+                return;
+            }
             if window.label() == "settings" {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     let _ = settings::broadcast(window.app_handle());

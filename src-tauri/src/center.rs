@@ -30,6 +30,17 @@ pub fn sync(app: &AppHandle) -> Result<()> {
     }
     if let (Some(page), Some(label)) = (page, wanted) {
         if let Some(window) = app.get_webview_window(&label) {
+            let stage_label = format!("stage-{}", page.batch);
+            if let Some(stage) = app.get_webview_window(&stage_label) {
+                let _ = stage.emit_to(
+                    stage.label(),
+                    "stage-counts",
+                    Counts {
+                        current: page.group.count,
+                        extra: page.extra,
+                    },
+                );
+            }
             window
                 .emit_to(
                     window.label(),
@@ -131,6 +142,9 @@ fn reveal(window: &WebviewWindow) -> Result<()> {
     if let Ok(theme) = window.theme() {
         desktop::update_background(window, theme);
     }
+    show_passive(window)
+}
+pub fn show_passive(window: &WebviewWindow) -> Result<()> {
     // Show without stealing the foreground application's keyboard focus.
     #[cfg(windows)]
     {
@@ -182,6 +196,9 @@ pub async fn center_action(
             _ => return Err("无效的提醒操作".into()),
         }
         db.dismiss_batch(batch)?;
+        if let Some(stage) = app.get_webview_window(&format!("stage-{batch}")) {
+            let _ = stage.emit_to(stage.label(), "stage-result", &action);
+        }
     }
     core.wake();
     let _ = app.emit_to("main", "reminders-changed", ());

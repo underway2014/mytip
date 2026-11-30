@@ -2,6 +2,7 @@
 // data live in a temporary directory owned by this run.
 import { exerciseSeries, exerciseCardLabels } from "./test-windows-series.mjs";
 import { exerciseSettings, sampleBackdrop } from "./test-windows-settings.mjs";
+import { exerciseScenes } from "./test-windows-scenes.mjs";
 import { exerciseCenter } from "./test-windows-center.mjs";
 import { exerciseOverdue } from "./test-windows-overdue.mjs";
 import { exerciseRecovery } from "./test-windows-recovery.mjs";
@@ -299,6 +300,10 @@ async function main() {
       "已装入测试数据的卡片",
       child,
     );
+    if (process.argv.includes("--scenes-only")) {
+      await exerciseScenes({port,child,dbPath,evaluate,request,waitFor});
+      return;
+    }
     if (process.argv.includes("--center-only")) {
       await exerciseCenter({ port, mainId:page.id, child, dbPath, evaluate, request, waitFor });
       console.log("中央提醒窗口回归通过");

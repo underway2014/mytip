@@ -1,0 +1,5 @@
+{
+  "identifier": "scene-stage",
+  "windows": ["stage-*"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

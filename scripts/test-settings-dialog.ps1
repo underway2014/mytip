@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][int]$TargetProcessId,
-      [Parameter(Mandatory)][string]$DialogTitle, [string]$FileName)
+      [Parameter(Mandatory)][string]$DialogTitle, [string]$FileName, [switch]$Folder)
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @'
 using System;
@@ -21,7 +21,7 @@ public static class SettingsDialog {
   public static bool Fill(IntPtr dialog,string name) {
     IntPtr field=IntPtr.Zero;
     EnumChildWindows(dialog,delegate(IntPtr h,IntPtr u) {
-      if(Class(h)=="Edit" && IsWindowVisible(h) && Class(GetParent(h))=="ComboBox") {
+      if(Class(h)=="Edit" && IsWindowVisible(h) && (GetDlgCtrlID(h)==1152 || Class(GetParent(h))=="ComboBox")) {
         field=h;return false;
       }
       return true;
@@ -74,6 +74,13 @@ if (!$FileName -and $button -eq [IntPtr]::Zero) {
     $button = [SettingsDialog]::GetDlgItem($hwnd,$buttonId)
 }
 [void][SettingsDialog]::PostMessage($hwnd,0x111,[IntPtr]$buttonId,$button)
+if ($Folder) {
+    # A folder picker first navigates into the typed directory, then confirms it.
+    Start-Sleep -Milliseconds 500
+    if ([SettingsDialog]::Find($TargetProcessId,$DialogTitle) -eq $hwnd) {
+        [void][SettingsDialog]::PostMessage($hwnd,0x111,[IntPtr]$buttonId,$button)
+    }
+}
 $limit = [DateTime]::UtcNow.AddSeconds(5)
 while ([SettingsDialog]::Find($TargetProcessId,$DialogTitle) -eq $hwnd) {
     if ([DateTime]::UtcNow -ge $limit) { throw ("QA dialog still open: $DialogTitle " + [SettingsDialog]::Describe($hwnd)) }

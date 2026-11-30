@@ -79,10 +79,23 @@ jobs:
           $new = Get-Item 'src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe'
           node scripts/test-windows-upgrade.mjs "$env:RUNNER_TEMP/MyTip_0.1.1_x64-setup.exe" $new.FullName
 
-      - name: Upload installer
+      - name: Collect release files
+        shell: bash
+        run: |
+          mkdir release-assets
+          cp src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.installer }} release-assets/
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            for manifest in examples/scenes/*/manifest.json; do
+              scene=$(dirname "$manifest")
+              version=$(jq -r .version "$manifest")
+              zip -qj "release-assets/MyTip-${scene##*/}-$version.zip" "$scene"/* examples/scenes/scene.d.ts
+            done
+          fi
+
+      - name: Upload release files
         uses: actions/upload-artifact@v4
         with:
           name: MyTip-${{ github.ref_name }}-${{ matrix.platform }}
-          path: src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.installer }}
+          path: release-assets/
           if-no-files-found: error
           compression-level: 0

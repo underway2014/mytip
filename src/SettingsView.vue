@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import SceneSettings from "./scenes/SceneSettings.vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { readSettings, watchSettings, type Settings } from "./settings";
 
@@ -80,6 +81,7 @@ async function backup(importing: boolean) {
           </select>
         </div>
       </section>
+      <SceneSettings/>
       <section>
         <h2>数据与备份</h2>
         <div class="actions"><button class="secondary" @click="backup(false)">导出全部数据…</button><button class="secondary" @click="backup(true)">导入备份…</button></div>
