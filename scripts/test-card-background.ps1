@@ -33,8 +33,9 @@ public class CardBackdrop : Form {
       form.FormBorderStyle = FormBorderStyle.None;
       form.ShowInTaskbar = false;
       form.StartPosition = FormStartPosition.Manual;
-      form.Bounds = Rectangle.FromLTRB(r.Left-16,r.Top,r.Right,r.Bottom);
+      form.Bounds = Rectangle.FromLTRB(r.Left-80,r.Top,r.Right,r.Bottom);
       form.Show();
+      form.Bounds = Rectangle.FromLTRB(r.Left-80,r.Top,r.Right,r.Bottom);
       bool pinned = (GetWindowLong(card,-20) & 8) != 0;
       try {
       // Keep the pair above unrelated windows without taking keyboard focus.
@@ -44,8 +45,13 @@ public class CardBackdrop : Form {
       for(int i=0; i<2; i++) {
         form.BackColor = i==0 ? Color.Black : Color.White;
         form.Refresh(); Application.DoEvents(); Thread.Sleep(180);
-        g.CopyFromScreen(r.Left-8,r.Top+20,0,0,new Size(1,1));
-        if(Math.Abs(pixel.GetPixel(0,0).R - i*255) > 5) throw new Exception("Test backdrop obscured");
+        // Wait for the compositor to present the new wall before sampling the card.
+        for(int attempt=0; ; attempt++) {
+          g.CopyFromScreen(r.Left-48,r.Top+28,0,0,new Size(1,1));
+          if(Math.Abs(pixel.GetPixel(0,0).R - i*255) <= 5) break;
+          if(attempt == 20) throw new Exception("Test backdrop obscured: wall " + i + ", pixel " + pixel.GetPixel(0,0) + ", form " + form.Bounds);
+          Application.DoEvents(); Thread.Sleep(80);
+        }
         g.CopyFromScreen(r.Left+(int)((r.Right-r.Left)*x),r.Top+(int)((r.Bottom-r.Top)*y),0,0,new Size(1,1));
         values[i]=pixel.GetPixel(0,0).ToArgb() & 0xffffff;
       }
