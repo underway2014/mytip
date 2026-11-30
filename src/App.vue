@@ -382,7 +382,7 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%' }">
+  <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%', '--card-clear': transparency / 100 }">
     <section v-if="displayed === 'card'" class="card" :class="{ roomy: upcoming.length > 1 }" :inert="previewCard">
       <div class="date-block">
         <header class="cardhead">

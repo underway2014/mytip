@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 function sampleColors(pid, point) {
   const path = fileURLToPath(new URL("./test-card-background.ps1", import.meta.url));
   const coordinates = point ? ["-X", String(point.x), "-Y", String(point.y)] : [];
+  if (point?.width) coordinates.push("-Width", String(point.width), "-Height", String(point.height));
+  if (point?.darkInk) coordinates.push("-DarkInk");
   return execFileSync("powershell.exe", ["-NoProfile","-ExecutionPolicy","Bypass","-File",path,
     "-TargetProcessId",String(pid), ...coordinates], { encoding:"utf8", windowsHide:true, timeout:15000 }).trim().split(",").map(Number);
 }
@@ -28,17 +30,23 @@ async function checkCardContrast({ pid, evaluate, setTheme }) {
   try {
     for (const theme of ["light", "dark"]) {
       await setTheme(theme);
-      const points = await evaluate(`[
-        [".weekday", ".weekday"], [".bigdate > span:first-child", ".bigdate"], [".date-unit:last-child", ".date-unit:last-child"], ["#overdue-link", "#overdue-link"], [".lunar-label", ".lunar-label"]
-      ].map(([backing, text]) => {
-        const rect = document.querySelector(backing).getBoundingClientRect();
-        const rgb = getComputedStyle(document.querySelector(text)).color.match(/\\d+/g).map(Number);
-        return { text, rgb, x: (rect.left - 1) / innerWidth, y: (rect.top + rect.height / 2) / innerHeight };
+      await evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+      const points = await evaluate(`[".weekday", ".bigdate > span:first-child", ".date-unit:last-child", "#overdue-link", ".lunar-label", ".agenda-copy .truncate", ".agenda time", ".card-footer"].map(text => {
+        const el=document.querySelector(text);
+        const range=document.createRange();
+        range.selectNodeContents(el);
+        const rect=range.getBoundingClientRect();
+        // Resolve color-mix() into sRGB before comparing with physical screen pixels.
+        const ctx=document.createElement("canvas").getContext("2d");
+        ctx.fillStyle=getComputedStyle(el).color;
+        ctx.fillRect(0,0,1,1);
+        return {text,rgb:Array.from(ctx.getImageData(0,0,1,1).data).slice(0,3),
+          x:rect.left/innerWidth,y:rect.top/innerHeight,width:rect.width/innerWidth,height:rect.height/innerHeight};
       })`);
       let minimum = Infinity;
       for (const point of points) {
         const ink = luminance(point.rgb);
-        for (const pixel of sampleColors(pid, point)) {
+        for (const pixel of sampleColors(pid, { ...point, darkInk: theme === "light" })) {
           const paper = luminance([pixel >> 16, (pixel >> 8) & 255, pixel & 255]);
           const contrast = (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05);
           assert.ok(contrast >= 4.5, `${theme} ${point.text} 文字对比度 ${contrast.toFixed(2)}`);
@@ -107,7 +115,13 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
       const [black, white] = sampleBackdrop(child.pid);
       assert.ok(Math.abs((white-black) - 2.55*n) <= 5, "桌面实际背景 " + [n,black,white]);
     }
-    await checkCardContrast({ pid: child.pid, evaluate, setTheme });
+    await change({kind: "create", id: "contrast-row", title: "项目评审", due: Date.now() + 600000});
+    try {
+      await check(() => evaluate("!!document.querySelector('#next-contrast-row')"), "提醒行已显示");
+      await checkCardContrast({ pid: child.pid, evaluate, setTheme });
+      assert.ok(await evaluate(`[...document.querySelectorAll(".card .bigdate, .date-meta span, .agenda-copy, .agenda-head button, .agenda time, .card-footer > *")]
+        .every(el=>getComputedStyle(el).backgroundColor==="rgba(0, 0, 0, 0)" && getComputedStyle(el).boxShadow==="none")`), "文字区域应透出桌面");
+    } finally { await change({ kind: "delete", id: "contrast-row" }); }
     await settings("document.querySelector('#transparency').dispatchEvent(new Event('change'))");
     await check(async () => (await value()).transparency === 100, "保存透明度");
     await settings("document.querySelector('.scale button').click()");

@@ -99,9 +99,36 @@ html:has(.sheet.compact) { background: transparent; }
 .sheet.compact {
   background: color-mix(in srgb, var(--paper) var(--paper-opacity, 100%), transparent);
 }
-/* The paper behind the type stays readable even when the card itself is clear. */
+/* Keep the desktop visible between letters. Paint the fine edge behind the ink. */
 .compact.translucent {
-  --reading-paper: color-mix(in srgb, var(--paper) 92%, transparent);
+  --glyph-stroke: 1.15px;
+  --glyph-edge: color-mix(in srgb, var(--paper) calc(100% - var(--paper-opacity)), transparent);
+  --fine-rule: color-mix(in srgb, var(--line) calc(100% - 65% * var(--card-clear)), transparent);
+  border-color: var(--fine-rule);
+}
+@media (prefers-color-scheme: dark) {
+  .compact.translucent { --glyph-stroke: 2px; }
+}
+.compact.translucent .card,
+.compact.translucent .card button {
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(var(--glyph-stroke) * var(--card-clear)) var(--glyph-edge);
+  text-shadow: 0 0 1px var(--glyph-edge), 0 0 2.4px var(--glyph-edge), 0 1px 2px var(--glyph-edge);
+}
+.compact.translucent .card :is(.weekday, .date-meta, .agenda-copy small, .repeat-tag, .no-upcoming, .card-footer) {
+  color: color-mix(in srgb, var(--ink) calc(50% * var(--card-clear)), var(--muted));
+}
+.compact.translucent .card :is(.agenda .soon, .solar-term, .no-upcoming button, .agenda-head > span) {
+  color: color-mix(in srgb, var(--amber), var(--ink) calc(30% * var(--card-clear)));
+}
+.compact.translucent .card .late {
+  color: color-mix(in srgb, var(--late), var(--ink) calc(24% * var(--card-clear)));
+}
+.compact.translucent :is(.agenda-block, .card-footer) { border-color: var(--fine-rule); }
+.compact.translucent .card button:hover {
+  background: color-mix(in srgb, var(--hover) var(--paper-opacity), transparent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .card {
   padding: 7px 13px 5px;
@@ -193,13 +220,7 @@ html:has(.sheet.compact) { background: transparent; }
 .roomy .agenda-head { height: 21px; }
 .roomy .card-footer { border-top: 1px solid var(--line); padding-top: 2px; }
 .card-footer button { width: 100%; justify-content: space-between; }
-.compact.translucent .card-footer button { width: fit-content; }
 .card-footer button:hover, .agenda-head button:hover { color: var(--ink); }
-.compact.translucent :is(.bigdate, .date-meta > span, .quick, .agenda-head > *, .agenda-copy, .agenda time, .no-upcoming > *, .card-footer > *) {
-  background: var(--reading-paper);
-  box-shadow: 0 0 0 2px var(--reading-paper);
-  border-radius: 3px;
-}
 .repeat-tag {
   flex: none;
   white-space: nowrap;
