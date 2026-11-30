@@ -11,7 +11,6 @@ import {
   repeatChoice,
   repeatLabels,
   repeatTag,
-  weekdays,
   type Summary,
   type Reminder,
   type View,
@@ -360,43 +359,45 @@ onUnmounted(() => {
 <template>
   <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%' }">
     <section v-if="displayed === 'card'" class="card" :inert="previewCard">
-      <header class="cardhead">
-        <div
-          class="drag"
-          @pointerdown.left="
-            dragOrigin = { x: $event.screenX, y: $event.screenY }
-          "
-          @pointermove="drag"
-          @pointerup="dragOrigin = null"
-          @pointercancel="dragOrigin = null"
-        >
-          <span class="month">{{ day.getMonth() + 1 }} 月</span>
-          <span class="weekday">{{ weekdays[day.getDay()] }}</span>
-        </div>
+      <div class="date-block">
+        <header class="cardhead">
+          <div
+            class="drag"
+            @pointerdown.left="
+              dragOrigin = { x: $event.screenX, y: $event.screenY }
+            "
+            @pointermove="drag"
+            @pointerup="dragOrigin = null"
+            @pointercancel="dragOrigin = null"
+          >
+            <span class="weekday">{{ day.toLocaleDateString("zh-CN", { weekday: "long" }) }}</span>
+          </div>
+          <button
+            class="quick icon"
+            aria-label="添加提醒"
+            id="quick-add"
+            @click="add()"
+          >
+            ＋
+          </button>
+          <button
+            id="hide-to-tray"
+            class="quick icon"
+            aria-label="收起到托盘"
+            title="收起到托盘"
+            @click="hideToTray"
+          >×</button>
+        </header>
         <button
-          class="quick icon"
-          aria-label="添加提醒"
-          id="quick-add"
-          @click="add()"
+          id="date"
+          class="bigdate"
+          :aria-label="day.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) + '，打开月历'"
+          @click="openCalendar"
         >
-          ＋
+          <span>{{ day.getMonth() + 1 }}</span><span class="date-unit">月</span>
+          <span>{{ day.getDate() }}</span><span class="date-unit">日</span>
         </button>
-        <button
-          id="hide-to-tray"
-          class="quick icon"
-          aria-label="收起到托盘"
-          title="收起到托盘"
-          @click="hideToTray"
-        >×</button>
-      </header>
-      <button
-        id="date"
-        class="bigdate"
-        aria-label="打开月历"
-        @click="openCalendar"
-      >
-        <span>{{ day.getDate() }}</span>
-      </button>
+      </div>
       <button id="card-item" class="agenda" @click="openFirst">
         <template v-if="summary.overdue > 1">
           <span class="late">有 {{ summary.overdue }} 条逾期提醒</span>

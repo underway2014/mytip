@@ -29,7 +29,7 @@ async function checkCardContrast({ pid, evaluate, setTheme }) {
     for (const theme of ["light", "dark"]) {
       await setTheme(theme);
       const points = await evaluate(`[
-        [".weekday", ".weekday"], [".bigdate > span", ".bigdate"], [".agenda", ".agenda .late"]
+        [".weekday", ".weekday"], [".bigdate > span:first-child", ".bigdate"], [".date-unit:last-child", ".date-unit:last-child"], [".agenda", ".agenda .late"]
       ].map(([backing, text]) => {
         const rect = document.querySelector(backing).getBoundingClientRect();
         const rgb = getComputedStyle(document.querySelector(text)).color.match(/\\d+/g).map(Number);

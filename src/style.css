@@ -103,15 +103,18 @@ html:has(.sheet.compact) { background: transparent; }
 .compact.translucent {
   --reading-paper: color-mix(in srgb, var(--paper) 92%, transparent);
 }
-.compact.translucent :is(.month, .weekday, .bigdate > span) {
-  background: var(--reading-paper);
-  border-radius: 3px;
-  box-shadow: 0 0 0 2px var(--reading-paper);
+.date-block {
+  position: relative;
+  isolation: isolate;
 }
-.compact.translucent .bigdate > span {
-  display: inline-block;
-  line-height: 1;
-  border-radius: 4px;
+.compact.translucent .date-block::before {
+  content: "";
+  position: absolute;
+  inset: -11px -13px -7px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--reading-paper) 145px, transparent 95%);
+  mask-image: linear-gradient(to bottom, black 82%, transparent);
 }
 .compact.translucent .quick {
   background: var(--reading-paper);
@@ -153,16 +156,11 @@ html:has(.sheet.compact) { background: transparent; }
 }
 .drag {
   flex: 1;
-  justify-content: space-between;
   cursor: grab;
   touch-action: none;
 }
 .drag:active {
   cursor: grabbing;
-}
-.month {
-  font-weight: 600;
-  letter-spacing: 0.045em;
 }
 .weekday,
 .item-time,
@@ -196,18 +194,22 @@ html:has(.sheet.compact) { background: transparent; }
   padding: 0;
 }
 .bigdate {
-  display: block;
-  text-align: left;
-  padding: 0;
+  display: flex;
+  align-items: baseline;
   width: 100%;
   height: 48px;
-  font:
-    44px/48px Georgia,
-    "Times New Roman",
-    serif;
-  letter-spacing: -0.055em;
+  padding: 0;
   border-radius: 4px;
+  font: 500 38px/48px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.035em;
 }
+.date-unit {
+  margin-left: 2px;
+  font: 500 15px/1 "Microsoft YaHei UI", sans-serif;
+  letter-spacing: normal;
+}
+.date-unit:not(:last-child) { margin-right: 8px; }
 .bigdate:hover {
   background: transparent;
   color: var(--amber);
