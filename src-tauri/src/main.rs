@@ -38,8 +38,8 @@ impl Core {
     }
 }
 #[tauri::command]
-async fn summary(state: State<'_, Core>) -> Result<Summary> {
-    state.db()?.summary(now())
+async fn summary(state: State<'_, Core>, day: Option<[i64; 2]>) -> Result<Summary> {
+    state.db()?.summary(now(), day.unwrap_or([0, 0]))
 }
 #[tauri::command]
 async fn repeat_rule(state: State<'_, Core>, id: String) -> Result<String> {

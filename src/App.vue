@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -7,6 +7,8 @@ import {
   db,
   clock,
   midnight,
+  daysAfter,
+  weekdays,
   relative,
   repeatChoice,
   repeatLabels,
@@ -16,11 +18,15 @@ import {
   type View,
 } from "./model";
 import { watchSettings } from "./settings";
+import { almanac } from "./almanac";
+import TodayView from "./TodayView.vue";
 import CalendarView from "./CalendarView.vue";
 import EditorView from "./EditorView.vue";
 import OverdueView from "./OverdueView.vue";
 
 const transparency = ref(0);
+const cardRows = ref(2);
+const showLunar = ref(true);
 const defaults = ref({ centered: true, manual: true });
 const previewCard = ref(false);
 let previewFocus: HTMLElement | null = null;
@@ -37,13 +43,24 @@ const selected = computed(() => {
   const currentDay = today.value;
   return browsedDay.value ? +new Date(...browsedDay.value) : currentDay;
 });
-const summary = ref<Summary>({ next: null, overdue: 0 }),
+const summary = ref<Summary>({ upcoming: [], overdue: 0, today: { total: 0, completed: 0, overdue: 0 } }),
   active = ref<Reminder | null>(null);
-const listView = ref<"calendar" | "overdue" | null>(null);
+const listView = ref<"calendar" | "overdue" | "today" | null>(null);
 const overdueView = ref<InstanceType<typeof OverdueView>>();
 const revision = ref(0),
   day = computed(() => new Date(now.value)),
-  first = computed(() => summary.value.next);
+  tomorrow = computed(() => +daysAfter(new Date(today.value), 1));
+const lunar = computed(() => showLunar.value ? almanac(day.value).split(" · ") : []);
+const upcoming = computed(() => summary.value.upcoming.slice(0, cardRows.value));
+const split = computed(() => Math.min(tomorrow.value, Math.max(today.value, summary.value.upcoming[0]?.due ?? tomorrow.value)));
+function when(due: number) {
+  const d = new Date(due);
+  const date = +midnight(d);
+  if (date === today.value) return relative(due, now.value);
+  if (date === tomorrow.value) return "明天";
+  const year = d.getFullYear() !== day.value.getFullYear() ? d.getFullYear() + "年" : "";
+  return year + (d.getMonth() + 1) + "月" + d.getDate() + "日 " + weekdays[d.getDay()];
+}
 const failure = ref(""),
   notice = ref(""),
   busy = ref(false),
@@ -77,14 +94,18 @@ function resize(moved = false) {
     });
   return layoutQueue;
 }
+watch(() => upcoming.value.length, () => {
+  if (visible && displayed.value === "card") void resize();
+});
 async function refresh() {
   if (!visible) return;
   const token = ++seq;
   try {
-    const data = await db.summary();
+    const at = new Date(Date.now());
+    const data = await db.summary([+midnight(at), +daysAfter(at, 1)]);
     if (token === seq) {
       summary.value = data;
-      now.value = Date.now();
+      now.value = +at;
       revision.value++;
     }
   } catch (e) {
@@ -94,8 +115,12 @@ async function refresh() {
 function tick() {
   clearTimeout(minuteTimer);
   if (!visible) return;
+  const previous = now.value;
   now.value = Date.now();
-  const due = first.value?.due;
+  const due = summary.value.upcoming[0]?.due;
+  if ((due && previous < due && due <= now.value) || +midnight(new Date(previous)) !== today.value) {
+    void refresh();
+  }
   let delay = 60000 - (now.value % 60000);
   if (due && due > now.value - 60000 && due < now.value + 1800000) {
     const boundary = (((due - now.value) % 60000) + 60000) % 60000;
@@ -122,7 +147,7 @@ function flash(text: string) {
 async function go(target: View, focus = "") {
   previewCard.value = false;
   if (target === "card") listView.value = null;
-  if (target === "calendar" || target === "overdue") listView.value = target;
+  if (target === "calendar" || target === "overdue" || target === "today") listView.value = target;
   view.value = target;
   menu.value = false;
   deleting.value = false;
@@ -131,7 +156,7 @@ async function go(target: View, focus = "") {
   await resize();
   if (view.value !== target) return;
   if (focus) {
-    const fallback = target === "calendar" ? "day-" + selected.value : "overdue-back";
+    const fallback = target === "calendar" ? "day-" + selected.value : target === "today" ? "today-back" : target === "card" ? "date" : "overdue-back";
     (document.getElementById(focus) ?? document.getElementById(fallback))?.focus();
   }
 }
@@ -148,7 +173,7 @@ function selectDay(time: number) {
 }
 async function openItem(item: Reminder) {
   detailOrigin = view.value;
-  detailFocus = view.value === "card" ? "card-item" : "row-" + item.id;
+  detailFocus = (view.value === "card" ? "next-" : "row-") + item.id;
   active.value = item;
   const choice = repeatChoice(item);
   detailRule.value = repeatLabels[choice];
@@ -189,7 +214,7 @@ async function leaveEditor(saved = false) {
   if (saved) {
     await refresh();
     if (editing.value && detailOrigin === "overdue" && !summary.value.overdue)
-      await go("card", "card-item");
+      await go("card", "overdue-link");
     else if (editing.value) await go(detailOrigin, detailFocus);
     else await go(formOrigin, formFocus);
     flash(editing.value ? "已保存" : "已添加");
@@ -214,7 +239,7 @@ async function back() {
     return;
   }
   if (view.value !== "card")
-    await go("card", view.value === "calendar" ? "date" : "card-item");
+    await go("card", view.value === "today" ? "today-link" : "date");
 }
 async function act(kind: "snooze" | "complete" | "delete" | "skip" | "endseries") {
   if (busy.value || !active.value) return;
@@ -232,7 +257,7 @@ async function act(kind: "snooze" | "complete" | "delete" | "skip" | "endseries"
         ? "day-" + selected.value
         : target === "overdue"
           ? "overdue-back"
-          : "date",
+          : target === "today" ? "today-back" : "date",
     );
     flash({
       snooze: "已延后 10 分钟", complete: "已完成", delete: "已删除",
@@ -259,11 +284,6 @@ async function hideToTray() {
 }
 function pageVisibility() {
   setVisible(!document.hidden);
-}
-function openFirst() {
-  if (summary.value.overdue > 1) void go("overdue", "overdue-back");
-  else if (first.value) openItem(first.value);
-  else add();
 }
 let dragOrigin: { x: number; y: number } | null = null;
 function drag(e: PointerEvent) {
@@ -323,6 +343,11 @@ onMounted(async () => {
     }));
     unlisten.push(await watchSettings(s => {
       transparency.value = s.transparency;
+      showLunar.value = s.showLunar;
+      if (cardRows.value !== s.cardRows) {
+        cardRows.value = s.cardRows;
+        void resize();
+      }
       defaults.value = { centered: s.defaultCentered, manual: s.defaultManual };
     }));
     unlisten.push(await listen("backup-restored", async () => {
@@ -358,70 +383,43 @@ onUnmounted(() => {
 </script>
 <template>
   <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%' }">
-    <section v-if="displayed === 'card'" class="card" :inert="previewCard">
+    <section v-if="displayed === 'card'" class="card" :class="{ roomy: upcoming.length > 1 }" :inert="previewCard">
       <div class="date-block">
         <header class="cardhead">
-          <div
-            class="drag"
-            @pointerdown.left="
-              dragOrigin = { x: $event.screenX, y: $event.screenY }
-            "
-            @pointermove="drag"
-            @pointerup="dragOrigin = null"
-            @pointercancel="dragOrigin = null"
-          >
-            <span class="weekday">{{ day.toLocaleDateString("zh-CN", { weekday: "long" }) }}</span>
-          </div>
-          <button
-            class="quick icon"
-            aria-label="添加提醒"
-            id="quick-add"
-            @click="add()"
-          >
-            ＋
+          <button id="date" class="bigdate" :aria-label="day.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'}) + '，打开月历'" @click="openCalendar">
+            <span>{{ day.getMonth() + 1 }}</span><span class="date-unit">月</span>
+            <span>{{ day.getDate() }}</span><span class="date-unit">日</span>
           </button>
-          <button
-            id="hide-to-tray"
-            class="quick icon"
-            aria-label="收起到托盘"
-            title="收起到托盘"
-            @click="hideToTray"
-          >×</button>
+          <button class="quick icon" id="quick-add" aria-label="添加提醒" @click="add()">＋</button>
+          <button id="hide-to-tray" class="quick icon" aria-label="收起到托盘" title="收起到托盘" @click="hideToTray">×</button>
         </header>
-        <button
-          id="date"
-          class="bigdate"
-          :aria-label="day.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' }) + '，打开月历'"
-          @click="openCalendar"
-        >
-          <span>{{ day.getMonth() + 1 }}</span><span class="date-unit">月</span>
-          <span>{{ day.getDate() }}</span><span class="date-unit">日</span>
-        </button>
+        <div class="drag date-meta"
+          @pointerdown.left="dragOrigin = { x: $event.screenX, y: $event.screenY }"
+          @pointermove="drag" @pointerup="dragOrigin = null" @pointercancel="dragOrigin = null">
+          <span class="weekday">{{ day.toLocaleDateString('zh-CN', { weekday: 'long' }) }}</span>
+          <span v-if="lunar[0]" class="lunar-label">{{ lunar[0] }}</span>
+          <span v-if="lunar[1]" class="solar-term">{{ lunar[1] }}</span>
+        </div>
       </div>
-      <button id="card-item" class="agenda" @click="openFirst">
-        <template v-if="summary.overdue > 1">
-          <span class="late">有 {{ summary.overdue }} 条逾期提醒</span>
-          <span class="end">›</span>
-        </template>
-        <template v-else-if="first">
-          <time>{{ clock(first.due) }}</time>
-          <span v-if="repeatTag(first)" class="repeat-tag">{{ repeatTag(first) }}</span>
-          <span class="truncate" :title="first.title">{{ first.title }}</span>
-          <small
-            :class="{
-              late: first.due <= now,
-              soon: first.due > now && first.due - now <= 1800000,
-            }"
-          >
-            {{ relative(first.due, now) }}
-          </small>
-        </template>
-        <template v-else>
-          <span class="addsign">＋</span>
-          <span>添加提醒</span>
-        </template>
-      </button>
+      <div class="agenda-block">
+        <div class="agenda-head"><span>接下来</span>
+          <button v-if="summary.overdue" id="overdue-link" class="late" @click="go('overdue', 'overdue-back')">逾期 {{ summary.overdue }} 条 ›</button>
+        </div>
+        <button v-for="item in upcoming" :id="'next-' + item.id" :key="item.id" class="agenda" @click="openItem(item)">
+          <time :class="{ soon: item.due - now <= 1800000 }">{{ clock(item.due) }}</time>
+          <span class="agenda-copy"><span class="truncate" :title="item.title">{{ item.title }}</span>
+            <small>{{ when(item.due) }}<span v-if="repeatTag(item)" class="repeat-tag"> · {{ repeatTag(item) }}</span></small>
+          </span>
+        </button>
+        <div v-if="!upcoming.length" class="no-upcoming"><span>暂无后续安排</span><button @click="add()">＋ 添加提醒</button></div>
+      </div>
+      <footer class="card-footer">
+        <button v-if="summary.today.total" id="today-link" @click="go('today', 'today-back')">查看今日全部 {{ summary.today.total }} 条 <span aria-hidden="true">›</span></button>
+        <span v-else>今天没有提醒</span>
+      </footer>
     </section>
+    <TodayView v-if="listView === 'today'" v-show="displayed === 'today'" :day="today" :end="tomorrow" :split="split"
+      :counts="summary.today" :revision="revision" @back="back" @add="add()" @open="openItem" />
     <CalendarView
       v-if="listView === 'calendar'"
       v-show="displayed === 'calendar'"
@@ -452,7 +450,7 @@ onUnmounted(() => {
       :revision="revision"
       @open="openItem"
       @notice="flash"
-      @back="go('card', 'card-item')"
+      @back="go('card', 'overdue-link')"
     />
     <section v-if="view === 'detail' && active" v-show="!previewCard" class="panel detail">
       <header class="bar">

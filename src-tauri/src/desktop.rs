@@ -15,9 +15,10 @@ pub fn update_background(window: &WebviewWindow, theme: tauri::Theme) {
     let _ = window.set_background_color(Some(color));
 }
 
-fn dimensions(view: &str) -> Result<(i32, i32)> {
+fn dimensions(view: &str, card_height: i32) -> Result<(i32, i32)> {
     match view {
-        "card" => Ok((240, 140)),
+        "card" => Ok((240, card_height)),
+        "today" => Ok((336, 400)),
         "calendar" => Ok((336, 520)),
         "overdue" => Ok((336, 370)),
         "editor" => Ok((320, 470)),
@@ -41,8 +42,25 @@ pub async fn layout(
 ) -> Result<()> {
     place(&window, &state, &view, moved)
 }
+fn card_height(state: &Core) -> Result<i32> {
+    let db = state.db()?;
+    let limit = crate::settings::card_rows(&db)?;
+    let rows: u8 =
+        db.0.query_row(
+            "SELECT count(*) FROM (SELECT 1 FROM reminders WHERE done IS NULL AND due>? LIMIT ?)",
+            rusqlite::params![crate::store::now(), limit],
+            |r| r.get(0),
+        )
+        .map_err(error)?;
+    Ok(match rows {
+        0 | 1 => 140,
+        2 => 188,
+        _ => 224,
+    })
+}
 pub fn place(window: &WebviewWindow, state: &Core, view: &str, moved: bool) -> Result<()> {
-    let (width, height) = dimensions(view)?;
+    let card_height = card_height(state)?;
+    let (width, height) = dimensions(view, card_height)?;
     let saved = state
         .db()?
         .pref("anchor")?
@@ -69,7 +87,7 @@ pub fn place(window: &WebviewWindow, state: &Core, view: &str, moved: bool) -> R
     let px = |v: i32| (v as f64 * monitor.scale_factor()).round() as i32;
     let (left, top) = (area.position.x, area.position.y);
     let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
-    let (cw, ch) = (px(240).min(right - left), px(140).min(bottom - top));
+    let (cw, ch) = (px(240).min(right - left), px(card_height).min(bottom - top));
     let (mut x, mut y) = position
         .filter(|_| restore)
         .unwrap_or((right - cw - px(16), top + px(16)));
@@ -134,6 +152,7 @@ pub fn place_settings(main: &WebviewWindow, settings: &WebviewWindow) -> Result<
         .pref("anchor")?
         .and_then(|s| serde_json::from_str::<(i32, i32)>(&s).ok())
         .unwrap_or((right - px(256.), top + px(16.)));
+    let card_height = card_height(&main.state::<Core>())?;
     let gap = px(12.);
     let max_x = (right - w).max(left);
     let max_y = (bottom - h).max(top);
@@ -142,7 +161,7 @@ pub fn place_settings(main: &WebviewWindow, settings: &WebviewWindow) -> Result<
     let candidates = [
         (cx - w - gap, y),
         (cx + px(240.) + gap, y),
-        (x, cy + px(140.) + gap),
+        (x, cy + px(f64::from(card_height)) + gap),
         (x, cy - h - gap),
     ];
     let (x, y) = candidates

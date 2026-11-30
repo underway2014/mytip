@@ -3,6 +3,8 @@ import { listen } from "@tauri-apps/api/event";
 
 export interface Settings {
   transparency: number;
+  cardRows: number;
+  showLunar: boolean;
   pinned: boolean;
   autostart: boolean | null;
   defaultCentered: boolean;

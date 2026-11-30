@@ -110,7 +110,7 @@ export async function exerciseRecovery({ child, dbPath, evaluate, waitFor, show,
     assert.ok(a.notified >= sent);
     send("Resume");
     await show();
-    await waitUI(`!document.hidden && document.querySelector('#card-item')?.textContent.includes('有 ${before + 2} 条逾期提醒')`, "恢复后的逾期汇总");
+    await waitUI(`!document.hidden && document.querySelector('#overdue-link')?.textContent.includes('逾期 ${before + 2} 条')`, "恢复后的逾期汇总");
     assert.deepEqual(markers.all().map((r) => r.notified), [a.notified, b.notified]);
     return { missedReminders: 2, overdueAfterWake: before + 2 };
   } finally {

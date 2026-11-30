@@ -54,7 +54,16 @@ fn reminder(row: &Row<'_>) -> rusqlite::Result<Reminder> {
 #[derive(Serialize)]
 pub struct Summary {
     next: Option<Reminder>,
+    upcoming: Vec<Reminder>,
     overdue: i64,
+    today: DayCounts,
+}
+
+#[derive(Serialize)]
+struct DayCounts {
+    total: i64,
+    overdue: i64,
+    completed: i64,
 }
 
 #[derive(Deserialize)]
@@ -255,7 +264,7 @@ impl Store {
         overdue::initialize(&conn)?;
         Ok(Self(conn))
     }
-    pub fn summary(&self, at: i64) -> Result<Summary> {
+    pub fn summary(&self, at: i64, day: [i64; 2]) -> Result<Summary> {
         let next = self
             .0
             .query_row(
@@ -275,7 +284,37 @@ impl Store {
                 |r| r.get(0),
             )
             .map_err(error)?;
-        Ok(Summary { next, overdue })
+        let upcoming = self
+            .0
+            .prepare_cached(&format!(
+            "SELECT {FIELDS} FROM reminders WHERE done IS NULL AND due>?1 ORDER BY due,id LIMIT 3"
+        ))
+            .map_err(error)?
+            .query_map([at], reminder)
+            .map_err(error)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(error)?;
+        let today = self
+            .0
+            .query_row(
+                "SELECT count(*), count(CASE WHEN done IS NULL AND due<=?3 THEN 1 END), count(done)
+             FROM reminders WHERE due>=?1 AND due<?2",
+                params![day[0], day[1], at],
+                |r| {
+                    Ok(DayCounts {
+                        total: r.get(0)?,
+                        overdue: r.get(1)?,
+                        completed: r.get(2)?,
+                    })
+                },
+            )
+            .map_err(error)?;
+        Ok(Summary {
+            next,
+            upcoming,
+            overdue,
+            today,
+        })
     }
     pub fn repeat_rule(&self, id: &str) -> Result<String> {
         // The head retains the intended local time even when this occurrence was moved.
@@ -676,6 +715,40 @@ mod tests {
     }
 
     #[test]
+    fn home_separates_overdue_and_future_across_day_boundaries() {
+        let s = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        for (id, due, done) in [
+            ("yesterday", 9, None),
+            ("at", 12, None),
+            ("done", 13, Some(12)),
+            ("b", 17, None),
+            ("a", 17, None),
+            ("later", 100, None),
+            ("last", 200, None),
+        ] {
+            s.0.execute(
+                "INSERT INTO reminders(id,title,due,done,created,updated) VALUES(?1,?1,?2,?3,0,0)",
+                params![id, due, done],
+            )
+            .unwrap();
+        }
+        let home = s.summary(12, [10, 20]).unwrap();
+        assert_eq!(home.overdue, 2);
+        assert_eq!(
+            (home.today.total, home.today.overdue, home.today.completed),
+            (4, 1, 1)
+        );
+        assert_eq!(
+            home.upcoming
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            ["a", "b", "later"]
+        );
+        assert!(s.summary(200, [200, 210]).unwrap().upcoming.is_empty());
+    }
+
+    #[test]
     fn delivery_defaults_apply_only_to_new_occurrences_without_overrides() {
         let mut s = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
         for (id, extra) in [
@@ -759,7 +832,7 @@ mod tests {
         );
         s.dismiss_batch(last.batch).unwrap();
         assert!(s.center_page().unwrap().is_none());
-        assert_eq!(s.summary(32).unwrap().overdue, 2);
+        assert_eq!(s.summary(32, [0, 0]).unwrap().overdue, 2);
     }
 
     #[test]
@@ -833,7 +906,7 @@ mod tests {
             s.take_due(recovery).unwrap().system,
             Some("周报 · 每周".into())
         );
-        assert_eq!(s.summary(recovery).unwrap().overdue, 1);
+        assert_eq!(s.summary(recovery, [0, 0]).unwrap().overdue, 1);
         assert_eq!(s.next_alarm().unwrap(), Some(local("2028-05-05T17:00:00")));
         assert!(s.take_due(recovery).unwrap().system.is_none());
         for _ in 0..2 {
@@ -845,7 +918,7 @@ mod tests {
             )
             .unwrap();
         }
-        let next = s.summary(recovery).unwrap().next.unwrap();
+        let next = s.summary(recovery, [0, 0]).unwrap().next.unwrap();
         s.change(
             Change::Skip {
                 id: next.id.clone(),
@@ -854,7 +927,7 @@ mod tests {
         )
         .unwrap();
         s.change(Change::Skip { id: next.id }, recovery).unwrap();
-        let next = s.summary(recovery).unwrap().next.unwrap();
+        let next = s.summary(recovery, [0, 0]).unwrap().next.unwrap();
         assert_eq!(next.due, local("2028-05-12T17:00:00"));
         s.change(Change::EndSeries { id: next.id }, recovery)
             .unwrap();
@@ -1046,7 +1119,7 @@ mod tests {
             INSERT INTO preferences VALUES('pinned','true'); PRAGMA user_version=1;").unwrap();
         let mut s = Store::initialize(db).unwrap();
         assert_eq!(s.pref("pinned").unwrap().unwrap(), "true");
-        let old = s.summary(200).unwrap().next.unwrap();
+        let old = s.summary(200, [0, 0]).unwrap().next.unwrap();
         assert_eq!((old.id.as_str(), old.due, old.repeat_days), ("old", 123, 0));
         assert!(s.take_due(200).unwrap().system.is_none());
         assert_eq!(
@@ -1120,7 +1193,7 @@ mod tests {
         assert_eq!(s.page(20000, 21000, false, 4).unwrap().index, 3);
         let empty = s.page(30000, 31000, false, 4).unwrap();
         assert_eq!((empty.index, empty.pages, empty.items.len()), (0, 0, 0));
-        assert_eq!(s.summary(20000).unwrap().overdue, 1);
+        assert_eq!(s.summary(20000, [0, 0]).unwrap().overdue, 1);
         assert_eq!(s.next_alarm().unwrap(), Some(20000));
     }
 
@@ -1156,7 +1229,7 @@ mod tests {
             Some("有 2 条提醒到时间了")
         );
         assert!(s.take_due(601).unwrap().system.is_none());
-        assert_eq!(s.summary(601).unwrap().overdue, 2);
+        assert_eq!(s.summary(601, [0, 0]).unwrap().overdue, 2);
         assert_eq!(
             s.counts(&(0..43).map(|i| i * 100).collect::<Vec<_>>())
                 .unwrap()[5],

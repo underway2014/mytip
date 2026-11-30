@@ -113,15 +113,15 @@ export async function exerciseCardLabels() {
     const title = "检查长标题下的提醒周期和到期状态 " + suffix;
     await change({ kind: "create", id, title, due: Date.now() + 600000, ...cadence });
     const limit = performance.now() + 5000;
-    const card = document.querySelector("#card-item");
-    while (card.querySelector(".truncate")?.textContent !== title) {
+    while (document.getElementById("next-" + id)?.querySelector(".truncate")?.textContent !== title) {
       if (performance.now() > limit) throw Error(document.body.innerText);
       await new Promise(done => setTimeout(done, 15));
     }
+    const card = document.getElementById("next-" + id);
     const tag = card.querySelector(".repeat-tag");
     const status = card.querySelector(".soon");
     const name = card.querySelector(".truncate");
-    if ((tag?.textContent ?? "") !== label || !status || status.getBoundingClientRect().right > card.getBoundingClientRect().right + 1 ||
+    if ((tag?.textContent.replace("·", "").trim() ?? "") !== label || !status || status.getBoundingClientRect().right > card.getBoundingClientRect().right + 1 ||
         name.clientWidth < 20 || name.scrollWidth <= name.clientWidth) throw Error("卡片排版错误 " + suffix);
     await change({ kind: label ? "endseries" : "delete", id });
   }

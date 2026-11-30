@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { daysAfter, db, midnight, shortDate, type Reminder } from "./model";
+import { almanac } from "./almanac";
 import ItemList from "./ItemList.vue";
 const props = defineProps<{
   selected: number;
@@ -15,15 +16,7 @@ const emit = defineEmits<{
   settings: [];
 }>();
 const day = computed(() => new Date(props.selected));
-const formatAlmanac = shallowRef<typeof import("./almanac").almanac>();
-const lunar = computed(() => formatAlmanac.value?.(day.value) ?? "");
-onMounted(async () => {
-  try {
-    formatAlmanac.value = (await import("./almanac")).almanac;
-  } catch {
-    failure.value = "无法读取农历资料";
-  }
-});
+const lunar = computed(() => almanac(day.value));
 const first = computed(
   () => +new Date(day.value.getFullYear(), day.value.getMonth(), 1),
 );

@@ -29,7 +29,7 @@ async function checkCardContrast({ pid, evaluate, setTheme }) {
     for (const theme of ["light", "dark"]) {
       await setTheme(theme);
       const points = await evaluate(`[
-        [".weekday", ".weekday"], [".bigdate > span:first-child", ".bigdate"], [".date-unit:last-child", ".date-unit:last-child"], [".agenda", ".agenda .late"]
+        [".weekday", ".weekday"], [".bigdate > span:first-child", ".bigdate"], [".date-unit:last-child", ".date-unit:last-child"], ["#overdue-link", "#overdue-link"], [".lunar-label", ".lunar-label"]
       ].map(([backing, text]) => {
         const rect = document.querySelector(backing).getBoundingClientRect();
         const rgb = getComputedStyle(document.querySelector(text)).color.match(/\\d+/g).map(Number);
@@ -86,6 +86,22 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
     await evaluate(invoke("open_settings"));
     assert.equal((await targets()).filter(selected).length, 1);
     await check(() => evaluate("!!document.querySelector('.card') && innerWidth === 240"), "月历切换为实物预览");
+    const change = action => evaluate("window.__TAURI_INTERNALS__.invoke('change'," + JSON.stringify({action}) + ")");
+    const ids = ["setting-row-1", "setting-row-2", "setting-row-3"];
+    try {
+      for (const id of ids) await change({kind: "create", id, title: id, due: Date.now() + 86400000});
+      for (const [rows, height] of [[3,224], [1,140], [2,188]]) {
+        await pick("#card-rows", String(rows));
+        await check(() => evaluate("innerHeight === " + height + " && document.querySelectorAll('.agenda').length===" + rows), "卡片显示条数及高度");
+      }
+    } finally {
+      for (const id of ids) await change({kind: "delete", id});
+    }
+    await check(() => evaluate("innerHeight===140"), "空状态自动收紧");
+    for (const shown of [false, true]) {
+      await settings("document.querySelector('#show-lunar').click()");
+      await check(() => evaluate("!!document.querySelector('.lunar-label') === " + shown), "首页农历开关");
+    }
     for (const n of [0, 50, 100]) {
       await slider(n);
       const [black, white] = sampleBackdrop(child.pid);
@@ -99,7 +115,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
     await slider(50);
     await settings("document.querySelector('#transparency').dispatchEvent(new Event('change'))");
     await check(async () => (await value()).transparency === 50, "保存 50%");
-    const startup = "document.querySelectorAll('input[type=checkbox]')[1]";
+    const startup = "document.querySelector('#autostart')";
     const originalStartup = (await value()).autostart;
     try {
       await settings(startup + ".click()");
@@ -107,7 +123,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
     } finally {
       await settings("window.__TAURI_INTERNALS__.invoke('write_setting',{setting:{key:'autostart',value:" + originalStartup + "}})");
     }
-    const pin = "document.querySelectorAll('input[type=checkbox]')[0]";
+    const pin = "document.querySelector('#pinned')";
     await settings(pin + ".click()");
     await check(async () => (await value()).pinned, "置顶已开启");
     if (restarting) assert.equal(send("TrayPinned").trim(), "True");

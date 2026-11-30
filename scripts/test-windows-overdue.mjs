@@ -14,8 +14,8 @@ export async function exerciseOverdue({ db, evaluate, waitFor, child }) {
   const ready = "!document.querySelector('.overdue-panel [aria-busy=true]')";
   async function expect(expr, label) { await until(ready + " && (" + expr + ")", label); }
   await refresh();
-  await until("document.querySelector('#card-item')?.textContent.includes('90 条')","逾期汇总");
-  await click("#card-item");
+  await until("document.querySelector('#overdue-link')?.textContent.includes('90 条')","逾期汇总");
+  await click("#overdue-link");
   await expect("document.querySelector('#series-batch-hours')?.textContent.includes('45 次')","逾期分组");
   await click(".overdue-panel .bar .textbtn");
   await expect("document.querySelector('.select-all')?.textContent.includes('90 条')","批量模式");
@@ -42,6 +42,6 @@ export async function exerciseOverdue({ db, evaluate, waitFor, child }) {
   await expect("!document.querySelector('footer') && !!document.querySelector('#row-batch-arrival')","新到提醒留待下次");
   assert.equal(db.prepare("SELECT count(*) AS n FROM reminders WHERE id LIKE 'batch-%' AND done IS NOT NULL").get().n,46);
   await click("#overdue-back");
-  await until("!!document.querySelector('#card-item')","返回卡片");
+  await until("!!document.querySelector('#date')","返回卡片");
   await evaluate("window.__TAURI_INTERNALS__.invoke('change',{action:{kind:'complete',id:'batch-arrival'}})");
 }

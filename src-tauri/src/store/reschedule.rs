@@ -216,7 +216,7 @@ mod tests {
             .change(change(start + hour, new_due + 1), start + hour)
             .is_err());
         assert!(!s.popup_pending(&selected, start + hour).unwrap());
-        assert_eq!(s.summary(start + hour).unwrap().overdue, 1);
+        assert_eq!(s.summary(start + hour, [0, 0]).unwrap().overdue, 1);
         assert_eq!(s.next_alarm().unwrap(), Some(new_due));
         drop(s);
 

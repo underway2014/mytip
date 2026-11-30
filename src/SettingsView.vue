@@ -64,9 +64,18 @@ async function backup(importing: boolean) {
         <div class="scale"><span>实色</span><button :disabled="saving || transparency === 0" @click="setTransparency(0)">恢复默认</button><span>全透明</span></div>
       </section>
       <section>
+        <h2>桌角卡片</h2>
+        <div class="row"><label for="card-rows">首页显示条数</label>
+          <select id="card-rows" v-model="settings.cardRows" :disabled="saving" @change="save('cardRows', settings.cardRows)">
+            <option v-for="n in 3" :key="n" :value="n">{{ n }} 条</option>
+          </select>
+        </div>
+        <label class="row">显示农历和节气<input id="show-lunar" type="checkbox" v-model="settings.showLunar" :disabled="saving" @change="save('showLunar', settings.showLunar)" /></label>
+      </section>
+      <section>
         <h2>窗口与启动</h2>
-        <label class="row">窗口置顶<input type="checkbox" v-model="settings.pinned" :disabled="saving" @change="save('pinned', settings.pinned)" /></label>
-        <label v-if="settings.autostart !== null" class="row">登录 Windows 时启动<input type="checkbox" v-model="settings.autostart" :disabled="saving" @change="save('autostart', settings.autostart)" /></label>
+        <label class="row">窗口置顶<input id="pinned" type="checkbox" v-model="settings.pinned" :disabled="saving" @change="save('pinned', settings.pinned)" /></label>
+        <label v-if="settings.autostart !== null" class="row">登录 Windows 时启动<input id="autostart" type="checkbox" v-model="settings.autostart" :disabled="saving" @change="save('autostart', settings.autostart)" /></label>
       </section>
       <section>
         <h2>新建提醒默认值</h2>

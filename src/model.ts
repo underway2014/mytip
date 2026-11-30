@@ -24,10 +24,11 @@ export function repeatTag(item: Reminder) {
   return choice ? repeatLabels[choice] : "";
 }
 export interface Summary {
-  next: Reminder | null;
+  upcoming: Reminder[];
+  today: { total: number; overdue: number; completed: number };
   overdue: number;
 }
-export type View = "card" | "calendar" | "detail" | "editor" | "overdue";
+export type View = "card" | "today" | "calendar" | "detail" | "editor" | "overdue";
 export type Action =
   | { kind: "reschedule"; id: string; due: number; expectedDue: number }
   | { kind: "create" | "edit"; id: string; title: string; due: number; repeatDays?: RepeatDays; hourly?: boolean; monthly?: boolean; centered?: boolean; manual?: boolean }
@@ -35,7 +36,7 @@ export type Action =
 
 export const db = {
   repeatRule: (id: string) => invoke<string>("repeat_rule", { id }),
-  summary: () => invoke<Summary>("summary"),
+  summary: (day: number[]) => invoke<Summary>("summary", { day }),
   counts: (boundaries: number[]) => invoke<number[]>("counts", { boundaries }),
   page: (start: number, end: number, completed: boolean, index: number) =>
     invoke<{ items: Reminder[]; index: number; pages: number }>("page", {

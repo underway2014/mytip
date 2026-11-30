@@ -2,6 +2,7 @@
 // data live in a temporary directory owned by this run.
 import { exerciseSeries, exerciseCardLabels } from "./test-windows-series.mjs";
 import { exerciseSettings, sampleBackdrop } from "./test-windows-settings.mjs";
+import { exerciseHome } from "./test-windows-home.mjs";
 import { exerciseScenes } from "./test-windows-scenes.mjs";
 import { exerciseCenter } from "./test-windows-center.mjs";
 import { exerciseOverdue } from "./test-windows-overdue.mjs";
@@ -146,7 +147,7 @@ async function exerciseCalendar(busyDay) {
   );
   el('[aria-label="收起月历"]').click();
   await until(() => el("#date") && !el(".items"));
-  el("#card-item").click();
+  el("#overdue-link").click();
   await until(() => el("#overdue-back") && el(".pager span"));
   await nextPage();
   const overdue = el(".item");
@@ -295,7 +296,7 @@ async function main() {
     await waitFor(
       () =>
         evaluate(
-          "!document.hidden && document.querySelector('#card-item')?.textContent.includes('200 条')",
+          "!document.hidden && document.querySelector('#overdue-link')?.textContent.includes('200 条')",
         ).catch(() => false),
       "已装入测试数据的卡片",
       child,
@@ -309,6 +310,8 @@ async function main() {
       console.log("中央提醒窗口回归通过");
       return;
     }
+    await exerciseHome({ dbPath, evaluate, request, waitFor, child });
+    if (process.argv.includes("--home-only")) return;
     const restarting = process.argv.includes("--settings-only");
     await exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath, setTheme });
     if (restarting) {

@@ -13,6 +13,8 @@ pub struct Opening(pub Mutex<()>);
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     transparency: u8,
+    card_rows: u8,
+    show_lunar: bool,
     pinned: bool,
     default_centered: bool,
     default_manual: bool,
@@ -23,10 +25,20 @@ pub struct Settings {
 #[serde(tag = "key", content = "value", rename_all = "camelCase")]
 pub enum Setting {
     Transparency(u8),
+    CardRows(u8),
+    ShowLunar(bool),
     Pinned(bool),
     Autostart(bool),
     DefaultCentered(bool),
     DefaultManual(bool),
+}
+
+pub fn card_rows(db: &crate::store::Store) -> Result<u8> {
+    Ok(db
+        .pref("cardRows")?
+        .and_then(|v| v.parse().ok())
+        .filter(|n| (1..=3).contains(n))
+        .unwrap_or(2))
 }
 
 #[tauri::command]
@@ -38,6 +50,8 @@ pub fn read_settings(app: AppHandle) -> Result<Settings> {
             .pref("transparency")?
             .and_then(|v| v.parse().ok())
             .unwrap_or(0),
+        card_rows: card_rows(&db)?,
+        show_lunar: db.pref("showLunar")?.as_deref() != Some("false"),
         pinned: db.pref("pinned")?.as_deref() == Some("true"),
         default_centered: crate::store::delivery_preference(&db.0, "defaultCentered", None)?,
         default_manual: crate::store::delivery_preference(&db.0, "defaultManual", None)?,
@@ -62,6 +76,13 @@ pub fn apply(app: &AppHandle, setting: Setting) -> Result<()> {
             }
             core.db()?.set_pref("transparency", &value.to_string())?;
         }
+        Setting::CardRows(value) => {
+            if !(1..=3).contains(&value) {
+                return Err("首页条数范围为 1–3".into());
+            }
+            core.db()?.set_pref("cardRows", &value.to_string())?;
+        }
+        Setting::ShowLunar(value) => core.db()?.set_pref("showLunar", &value.to_string())?,
         Setting::Pinned(value) => desktop::set_pinned(app, value)?,
         #[cfg(windows)]
         Setting::Autostart(value) => desktop::set_autostart(app, value)?,

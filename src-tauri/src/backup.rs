@@ -226,7 +226,8 @@ impl<'de> Visitor<'de> for ImportRows<'_> {
             let valid = match key.as_str() {
                 "anchor" => serde_json::from_str::<(i32, i32)>(value).is_ok(),
                 "transparency" => value.parse::<u8>().is_ok_and(|n| n <= 100),
-                "pinned" | "defaultCentered" | "defaultManual" => {
+                "cardRows" => matches!(value.as_str(), "1" | "2" | "3"),
+                "showLunar" | "pinned" | "defaultCentered" | "defaultManual" => {
                     matches!(value.as_str(), "true" | "false")
                 }
                 _ => false,
@@ -382,6 +383,8 @@ mod tests {
         source.set_pref("anchor", "[20,30]").unwrap();
         source.set_pref("pinned", "true").unwrap();
         source.set_pref("transparency", "65").unwrap();
+        source.set_pref("cardRows", "3").unwrap();
+        source.set_pref("showLunar", "false").unwrap();
         source.set_pref("defaultCentered", "false").unwrap();
         source.set_pref("defaultManual", "false").unwrap();
         let file = a.path().join("桌角日历.json");
@@ -605,7 +608,7 @@ mod tests {
             .restore(&mut store, &source)
             .is_err());
         assert_eq!(
-            serde_json::to_value(store.summary(now()).unwrap()).unwrap()["overdue"],
+            serde_json::to_value(store.summary(now(), [0, 0]).unwrap()).unwrap()["overdue"],
             1
         );
     }
@@ -639,7 +642,7 @@ mod tests {
                 .unwrap();
             assert!(s.take_due(now()).unwrap().system.is_none());
             assert_eq!(
-                serde_json::to_value(s.summary(now()).unwrap()).unwrap()["overdue"],
+                serde_json::to_value(s.summary(now(), [0, 0]).unwrap()).unwrap()["overdue"],
                 1
             );
             assert!(s.next_alarm().unwrap().unwrap() > now());
