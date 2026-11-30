@@ -214,7 +214,7 @@ async function main() {
         const db = new DatabaseSync(dbPath, { readOnly: true });
         try {
           db.exec("PRAGMA busy_timeout=1000");
-          return db.prepare("PRAGMA user_version").get().user_version === 6;
+          return db.prepare("PRAGMA user_version").get().user_version === 7;
         } finally {
           db.close();
         }

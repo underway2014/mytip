@@ -14,9 +14,9 @@ use tempfile::{NamedTempFile, TempDir};
 
 const FORMAT: &str = "mytip-backup";
 const COLUMNS: &str =
-    "id,title,due,done,notified,notification_failed,created,updated,repeat_days,series_id,nominal,hourly,month_day,centered,manual";
-const INSERT: &str = "INSERT INTO reminders(id,title,due,done,notified,notification_failed,created,updated,repeat_days,series_id,nominal,hourly,month_day,centered,manual)
-                      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)";
+    "id,title,due,done,notified,notification_failed,created,updated,repeat_days,series_id,nominal,hourly,month_day,centered,manual,slot";
+const INSERT: &str = "INSERT INTO reminders(id,title,due,done,notified,notification_failed,created,updated,repeat_days,series_id,nominal,hourly,month_day,centered,manual,slot)
+                      VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)";
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,6 +54,8 @@ struct Record {
     series_id: Option<String>,
     #[serde(deserialize_with = "Option::deserialize")]
     nominal: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<String>,
 }
 
 impl Record {
@@ -74,6 +76,7 @@ impl Record {
             month_day: r.get(12)?,
             centered: r.get(13)?,
             manual: r.get(14)?,
+            slot: r.get(15)?,
         })
     }
     fn validate(&self) -> Result<()> {
@@ -91,10 +94,13 @@ impl Record {
         {
             return Err("备份中有无效的提醒".into());
         }
-        if let Some(nominal) = &self.nominal {
+        if let Some(time) = self.nominal.as_ref().or(self.slot.as_ref()) {
             let planned: chrono::NaiveDateTime =
-                nominal.parse().map_err(|_| "重复提醒的计划时间无效")?;
-            if self.series_id.is_none() || self.done.is_some() || self.notified.is_some() {
+                time.parse().map_err(|_| "重复提醒的计划时间无效")?;
+            let head = self.nominal.is_some();
+            if self.series_id.is_none()
+                || (head && (self.done.is_some() || self.notified.is_some() || self.slot.is_some()))
+            {
                 return Err("重复提醒的计划时间或状态无效".into());
             }
             if self
@@ -103,7 +109,7 @@ impl Record {
             {
                 return Err("每月提醒的计划日期无效".into());
             }
-            if self.hourly {
+            if self.hourly && head {
                 if planned != crate::recurrence::utc(self.due)? {
                     return Err("每小时提醒的计划时间无效".into());
                 }
@@ -129,7 +135,8 @@ impl Record {
             self.hourly,
             self.month_day,
             self.centered,
-            self.manual
+            self.manual,
+            self.slot
         ])
         .map_err(error)?;
         Ok(())
@@ -149,8 +156,9 @@ fn preferences(conn: &Connection) -> Result<BTreeMap<String, String>> {
 }
 
 fn records(conn: &Connection, mut visit: impl FnMut(Record) -> Result<()>) -> Result<()> {
+    // Preserve occurrence generation order when restoring one-off edits and snoozes.
     let mut stmt = conn
-        .prepare(&format!("SELECT {COLUMNS} FROM reminders"))
+        .prepare(&format!("SELECT {COLUMNS} FROM reminders ORDER BY rowid"))
         .map_err(error)?;
     let mut rows = stmt.query([]).map_err(error)?;
     while let Some(row) = rows.next().map_err(error)? {

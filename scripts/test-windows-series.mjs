@@ -37,7 +37,7 @@ export async function exerciseSeries() {
     last.setDate(Math.min(first.getDate(), last.getDate()));
     return last;
   });
-  for (const [value, title, tag, rule, days, times] of [
+  for (let [value, title, tag, rule, days, times] of [
     ["hourly", "喝水测试", "每小时", "每小时一次", [first, first, first], ["09:00", "10:00", "11:00"]],
     ["1", "每日测试", "每天", "每天 09:00", [first, date(2), date(3)], ["09:00", "09:00", "09:00"]],
     ["7", "周报测试", "每周", "每周" + "日一二三四五六"[first.getDay()] + " 09:00", [first, date(8), date(15)], ["09:00", "09:00", "09:00"]],
@@ -69,6 +69,19 @@ export async function exerciseSeries() {
       if (el("#delivery").selectedOptions[0].textContent !== "Windows 系统通知") throw Error("未保留系统通知选择");
       el('[aria-label="返回"]').click();
       await until(() => byText(".detail button", "完成本次"));
+      el("#more").click();
+      await until(() => byText(".more button", "从本次起修改"));
+      byText(".more button", "从本次起修改").click();
+      await until(() => document.activeElement?.id === "due");
+      const field = el("#due");
+      field.value = field.value.split("T")[0] + "T16:00";
+      field.dispatchEvent(new Event("input"));
+      await until(() => !el('button[type="submit"]').disabled);
+      el('button[type="submit"]').click();
+      await until(() => !el("#due") && el(".calendar"));
+      rule = rule.replace("09:00", "16:00");
+      times = times.map(() => "16:00");
+      await openOccurrence(days[0], title, tag, rule, times[0]);
     }
     byText(".detail button", "完成本次").click();
     await until(() => !el(".detail"));

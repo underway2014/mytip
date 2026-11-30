@@ -163,10 +163,13 @@ function add(fromDay = false) {
   if (view.value !== "detail") active.value = null;
   editorDay.value = fromDay ? selected.value : +midnight(new Date());
   editing.value = false;
+  editingSeries.value = false;
   void go("editor");
 }
 const editing = ref(false);
-function edit() {
+const editingSeries = ref(false);
+function edit(series = false) {
+  editingSeries.value = series;
   editing.value = true;
   formOrigin = "detail";
   formFocus = "more";
@@ -176,7 +179,9 @@ function edit() {
 async function leaveEditor(saved = false) {
   if (saved) {
     await refresh();
-    if (editing.value) await go(detailOrigin, detailFocus);
+    if (editing.value && detailOrigin === "overdue" && !summary.value.overdue)
+      await go("card", "card-item");
+    else if (editing.value) await go(detailOrigin, detailFocus);
     else await go(formOrigin, formFocus);
     flash(editing.value ? "已保存" : "已添加");
   } else await go(formOrigin, formFocus);
@@ -399,6 +404,7 @@ onUnmounted(() => {
       v-if="view === 'editor'"
       ref="editor"
       :item="editing ? active : null"
+      :series="editingSeries"
       :day="editorDay"
       @back="leaveEditor()"
       @saved="leaveEditor(true)"
@@ -429,7 +435,8 @@ onUnmounted(() => {
         </button>
       </header>
       <div v-if="menu" class="more">
-        <button v-if="!active.done" @click="edit">{{ activeRepeat ? "编辑本次" : "编辑" }}</button>
+        <button v-if="!active.done" @click="edit()">{{ activeRepeat ? "编辑本次" : "编辑" }}</button>
+        <button v-if="endingSeries" :disabled="busy" @click="edit(true)">从本次起修改</button>
         <button v-if="endingSeries" :disabled="busy" @click="act('skip')">跳过本次</button>
         <button
           @click="

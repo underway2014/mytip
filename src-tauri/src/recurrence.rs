@@ -106,3 +106,50 @@ pub fn next(
         offset += step;
     }
 }
+
+// Number of original periods between two generated occurrences, including skips.
+pub fn periods_between(
+    first: NaiveDateTime,
+    later: NaiveDateTime,
+    days: u32,
+    hourly: bool,
+    monthly: bool,
+) -> i64 {
+    if hourly {
+        return (later - first).num_hours();
+    }
+    if monthly {
+        return (i64::from(later.year()) - i64::from(first.year())) * 12
+            + i64::from(later.month0())
+            - i64::from(first.month0());
+    }
+    (later.date() - first.date()).num_days() / i64::from(days)
+}
+
+pub fn at_period(
+    first: NaiveDateTime,
+    periods: u32,
+    days: u32,
+    hourly: bool,
+    month_day: Option<u32>,
+) -> Result<(NaiveDateTime, i64)> {
+    let planned = if hourly {
+        first.checked_add_signed(Duration::hours(i64::from(periods)))
+    } else if let Some(day) = month_day {
+        first
+            .date()
+            .with_day(1)
+            .and_then(|date| date.checked_add_months(Months::new(periods)))
+            .and_then(|month| month.with_day(day.min(u32::from(month.num_days_in_month()))))
+            .map(|date| date.and_time(first.time()))
+    } else {
+        first.checked_add_days(Days::new(u64::from(days) * u64::from(periods)))
+    }
+    .ok_or("重复日期超出范围")?;
+    let due = if hourly {
+        planned.and_utc().timestamp_millis()
+    } else {
+        resolve(planned)?
+    };
+    Ok((planned, due))
+}

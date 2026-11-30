@@ -1,4 +1,5 @@
 pub mod overdue;
+mod reschedule;
 use chrono::Datelike;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,12 @@ pub enum Change {
         title: String,
         due: i64,
     },
+    Reschedule {
+        id: String,
+        #[serde(rename = "expectedDue")]
+        expected_due: i64,
+        due: i64,
+    },
     Complete {
         id: String,
     },
@@ -161,7 +168,7 @@ impl Store {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(error)?;
-        if version > 6 {
+        if version > 7 {
             return Err("数据版本较新，请使用更新版本的桌角日历".into());
         }
         if version == 0 {
@@ -221,6 +228,15 @@ impl Store {
                 PRAGMA user_version=6;").map_err(error)?;
             tx.commit().map_err(error)?;
         }
+        if version < 7 {
+            let tx = conn.transaction().map_err(error)?;
+            tx.execute_batch(
+                "ALTER TABLE reminders ADD COLUMN slot TEXT;
+                PRAGMA user_version=7;",
+            )
+            .map_err(error)?;
+            tx.commit().map_err(error)?;
+        }
         // The popup queue belongs to this running instance. Edits, completion, deletion
         // and restore invalidate queued occurrences in the same transaction.
         conn.execute_batch("CREATE TEMP TABLE center_queue(id TEXT PRIMARY KEY, batch INTEGER NOT NULL, stamp INTEGER NOT NULL);
@@ -260,7 +276,7 @@ impl Store {
         let (days, hourly, month_day, nominal): (u32, bool, Option<u32>, Option<String>) = self
             .0
             .query_row(
-                "SELECT r.repeat_days,r.hourly,r.month_day,head.nominal FROM reminders r
+                "SELECT r.repeat_days,r.hourly,r.month_day,coalesce(r.nominal,r.slot,head.nominal) FROM reminders r
              LEFT JOIN reminders head ON head.series_id=r.series_id AND head.nominal IS NOT NULL
              WHERE r.id=?1",
                 [id],
@@ -357,8 +373,11 @@ impl Store {
                 month_day,
                 at,
             )?;
-            tx.execute("UPDATE reminders SET nominal=NULL WHERE id=?1", [id])
-                .map_err(error)?;
+            tx.execute(
+                "UPDATE reminders SET slot=nominal,nominal=NULL WHERE id=?1",
+                [id],
+            )
+            .map_err(error)?;
             tx.execute(
                 "INSERT INTO reminders(id,title,due,repeat_days,series_id,nominal,created,updated,hourly,month_day,centered,manual)
                         VALUES(lower(hex(randomblob(16))),?1,?2,?3,?4,?5,?6,?6,?7,?8,?9,?10)",
@@ -420,6 +439,14 @@ impl Store {
                 tx.execute("UPDATE reminders SET title=?2,due=?3,centered=coalesce(?5,centered),manual=coalesce(?5,centered) AND coalesce(?6,manual),notified=NULL,notification_failed=0,updated=?4
                     WHERE id=?1 AND done IS NULL", params![id,title.trim(),due,at,centered,manual])
             }
+            Change::Reschedule {
+                id,
+                expected_due,
+                due,
+            } => {
+                reschedule::from_occurrence(&tx, &id, expected_due, due, at)?;
+                Ok(0)
+            }
             Change::Complete { id } => {
                 Self::advance(&tx, &id, at)?;
                 tx.execute(
@@ -454,7 +481,7 @@ impl Store {
                     )
                     .map_err(error)?;
                     tx.execute(
-                        "UPDATE reminders SET series_id=NULL,repeat_days=0,hourly=0,month_day=NULL WHERE series_id=?1",
+                        "UPDATE reminders SET series_id=NULL,repeat_days=0,hourly=0,month_day=NULL,slot=NULL WHERE series_id=?1",
                         [series],
                     )
                     .map_err(error)?;
@@ -696,7 +723,7 @@ mod tests {
         {
             let s = Store::open(&path).unwrap();
             s.0.execute_batch("INSERT INTO reminders(id,title,due,created,updated,centered) VALUES('old','旧提醒',10,0,0,1);
-                ALTER TABLE reminders DROP COLUMN manual; PRAGMA user_version=5;").unwrap();
+                ALTER TABLE reminders DROP COLUMN slot; ALTER TABLE reminders DROP COLUMN manual; PRAGMA user_version=5;").unwrap();
         }
         let mut s = Store::open(&path).unwrap();
         assert!(!s.take_due(10).unwrap().center.unwrap().manual);

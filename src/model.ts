@@ -29,6 +29,7 @@ export interface Summary {
 }
 export type View = "card" | "calendar" | "detail" | "editor" | "overdue";
 export type Action =
+  | { kind: "reschedule"; id: string; due: number; expectedDue: number }
   | { kind: "create" | "edit"; id: string; title: string; due: number; repeatDays?: RepeatDays; hourly?: boolean; monthly?: boolean; centered?: boolean; manual?: boolean }
   | { kind: "snooze" | "complete" | "delete" | "skip" | "endseries"; id: string };
 

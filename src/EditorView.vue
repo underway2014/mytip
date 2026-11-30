@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
 import { db, localInput, midnight, repeatChoice, repeatLabels, type Reminder, type RepeatChoice } from "./model";
-const props = defineProps<{ item: Reminder | null; day: number }>();
+const props = defineProps<{ item: Reminder | null; day: number; series: boolean }>();
 const emit = defineEmits<{ back: []; saved: [] }>();
 const day = new Date(props.day);
 day.setHours(9, 0, 0, 0);
@@ -25,7 +25,8 @@ const repeat = ref<RepeatChoice>(repeatChoice(props.item));
 const error = ref(""),
   saving = ref(false),
   discard = ref(false),
-  input = ref<HTMLInputElement>();
+  input = ref<HTMLInputElement>(),
+  dueInput = ref<HTMLInputElement>();
 const dirty = computed(
   () =>
     title.value !== (props.item?.title ?? "") ||
@@ -35,13 +36,14 @@ const dirty = computed(
     (centered.value && manual.value !== initialManual) ||
     date.value !== initialDate,
 );
-onMounted(() => input.value?.focus());
+function focusField() { (props.series ? dueInput.value : input.value)?.focus(); }
+onMounted(focusField);
 async function back() {
   if (saving.value) return;
   if (discard.value) {
     discard.value = false;
     await nextTick();
-    input.value?.focus();
+    focusField();
     return;
   }
   if (dirty.value) {
@@ -82,17 +84,21 @@ async function save() {
   saving.value = true;
   error.value = "";
   try {
-    await db.change({
-      kind: props.item ? "edit" : "create",
-      id,
-      title: clean,
-      repeatDays: typeof repeat.value === "number" ? repeat.value : 0,
-      hourly: repeat.value === "hourly",
-      monthly: repeat.value === "monthly",
-      due,
-      centered: centered.value,
-      manual: manual.value,
-    });
+    if (props.series && props.item) {
+      await db.change({ kind: "reschedule", id, due, expectedDue: props.item.due });
+    } else {
+      await db.change({
+        kind: props.item ? "edit" : "create",
+        id,
+        title: clean,
+        repeatDays: typeof repeat.value === "number" ? repeat.value : 0,
+        hourly: repeat.value === "hourly",
+        monthly: repeat.value === "monthly",
+        due,
+        centered: centered.value,
+        manual: manual.value,
+      });
+    }
     emit("saved");
   } catch (e) {
     error.value = "保存失败，请重试。" + String(e);
@@ -105,7 +111,7 @@ async function save() {
   <section class="panel">
     <header class="bar">
       <button class="icon" aria-label="返回" @click="back">‹</button>
-      <h1>{{ item ? "编辑提醒" : "添加提醒" }}</h1>
+      <h1>{{ series ? "从本次起修改" : item ? "编辑提醒" : "添加提醒" }}</h1>
     </header>
     <div
       v-if="discard"
@@ -127,8 +133,10 @@ async function save() {
       @submit.prevent="save"
       @keydown.enter="onEnter($event)"
     >
-      <label for="title">提醒内容</label>
+      <h2 v-if="series" class="fulltitle">{{ item?.title }}</h2>
+      <label v-if="!series" for="title">提醒内容</label>
       <input
+        v-if="!series"
         id="title"
         ref="input"
         v-model="title"
@@ -136,8 +144,8 @@ async function save() {
         placeholder="例如：拿快递"
         :disabled="saving"
       />
-      <label>提醒时间</label>
-      <div class="choices">
+      <label v-if="!series">提醒时间</label>
+      <div v-if="!series" class="choices">
         <button
           v-for="[value, label] in [
             ['10', '10 分钟后'],
@@ -157,6 +165,7 @@ async function save() {
       <input
         v-if="mode === 'custom'"
         id="due"
+        ref="dueInput"
         v-model="date"
         type="datetime-local"
         required
@@ -171,16 +180,17 @@ async function save() {
           <option value="monthly">{{ repeatLabels.monthly }}</option>
         </select>
       </div>
+      <p v-else-if="series" class="detaildate">选择本次的新时间，后续待办按原周期顺延。已完成和更早的次数保留原时间。<template v-if="item?.monthDay">每月仍在 {{ item.monthDay }} 日提醒，短月请选择月末。</template></p>
       <p v-else-if="repeat" class="detaildate">修改仅对本次提醒生效</p>
       <p v-if="!item && repeat === 'monthly'" class="detaildate">当月没有该日期时，在月末提醒。</p>
-      <div class="repeat-field">
+      <div v-if="!series" class="repeat-field">
         <label for="delivery">提示方式</label>
         <select id="delivery" v-model="centered">
           <option :value="true">屏幕中央动效</option>
           <option :value="false">Windows 系统通知</option>
         </select>
       </div>
-      <div v-if="centered" class="repeat-field">
+      <div v-if="centered && !series" class="repeat-field">
         <label for="dwell">停留方式</label>
         <select id="dwell" v-model="manual">
           <option :value="true">手动收起</option>
@@ -189,7 +199,7 @@ async function save() {
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <div class="actions">
-        <button class="primary" type="submit" :disabled="saving">
+        <button class="primary" type="submit" :disabled="saving || (series && !dirty)">
           {{ saving ? "正在保存…" : "保存提醒" }}
         </button>
         <button type="button" class="secondary" @click="back">取消</button>
