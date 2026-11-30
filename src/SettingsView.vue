@@ -1,0 +1,105 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import type { UnlistenFn } from "@tauri-apps/api/event";
+import { readSettings, watchSettings, type Settings } from "./settings";
+
+const settings = ref<Settings>();
+const transparency = ref(0);
+const failure = ref("");
+const saving = ref(false);
+let stop: UnlistenFn | undefined;
+let previewing = false;
+
+function sync(value: Settings) {
+  settings.value = value;
+  if (!previewing) transparency.value = value.transparency;
+}
+onMounted(async () => {
+  try { stop = await watchSettings(sync); } catch (e) { failure.value = String(e); }
+});
+onUnmounted(() => stop?.());
+
+async function save(key: keyof Settings, value: number | boolean) {
+  saving.value = true;
+  failure.value = "";
+  try {
+    await invoke("write_setting", { setting: { key, value } });
+  } catch (e) {
+    failure.value = "设置未能保存。" + String(e);
+    try {
+      sync(await readSettings());
+      if (key === "transparency") await invoke("preview_transparency", { value: transparency.value });
+    } catch (readError) { failure.value += " 无法重新读取设置。" + String(readError); }
+  } finally { saving.value = false; }
+}
+function preview(event: Event) {
+  previewing = true;
+  transparency.value = (event.target as HTMLInputElement).valueAsNumber;
+  void invoke("preview_transparency", { value: transparency.value }).catch(e => failure.value = String(e));
+}
+function setTransparency(value: number) {
+  previewing = false;
+  transparency.value = value;
+  void save("transparency", value);
+}
+async function backup(importing: boolean) {
+  try { await invoke("settings_backup", { importing }); } catch (e) { failure.value = String(e); }
+}
+</script>
+<template>
+  <main class="settings">
+    <h1>设置</h1>
+    <p v-if="failure" role="alert" class="error">{{ failure }}</p>
+    <template v-if="settings">
+      <section>
+        <h2>外观</h2>
+        <div class="row">
+          <label for="transparency">桌角卡片背景透明度</label>
+          <output for="transparency">{{ transparency }}%</output>
+        </div>
+        <input id="transparency" type="range" min="0" max="100" step="1" :value="transparency"
+          :aria-valuetext="transparency + '%'" @input="preview" @change="setTransparency(($event.target as HTMLInputElement).valueAsNumber)" />
+        <div class="scale"><span>实色</span><button :disabled="saving || transparency === 0" @click="setTransparency(0)">恢复默认</button><span>全透明</span></div>
+      </section>
+      <section>
+        <h2>窗口与启动</h2>
+        <label class="row">窗口置顶<input type="checkbox" v-model="settings.pinned" :disabled="saving" @change="save('pinned', settings.pinned)" /></label>
+        <label v-if="settings.autostart !== null" class="row">登录 Windows 时启动<input type="checkbox" v-model="settings.autostart" :disabled="saving" @change="save('autostart', settings.autostart)" /></label>
+      </section>
+      <section>
+        <h2>新建提醒默认值</h2>
+        <div class="row"><label for="default-delivery">提示方式</label>
+          <select id="default-delivery" v-model="settings.defaultCentered" :disabled="saving" @change="save('defaultCentered', settings.defaultCentered)">
+            <option :value="true">屏幕中央动效</option><option :value="false">系统通知</option>
+          </select>
+        </div>
+        <div v-if="settings.defaultCentered" class="row"><label for="default-dwell">中央卡片停留方式</label>
+          <select id="default-dwell" v-model="settings.defaultManual" :disabled="saving" @change="save('defaultManual', settings.defaultManual)">
+            <option :value="true">手动收起</option><option :value="false">6 秒后自动收起</option>
+          </select>
+        </div>
+      </section>
+      <section>
+        <h2>数据与备份</h2>
+        <div class="actions"><button class="secondary" @click="backup(false)">导出全部数据…</button><button class="secondary" @click="backup(true)">导入备份…</button></div>
+      </section>
+    </template>
+  </main>
+</template>
+<style scoped>
+.settings { margin: 0 auto; padding: 18px 24px 24px; max-width: 540px; }
+h1 { font-size: 24px; }
+section { padding: 14px 0; border-bottom: 1px solid var(--line); }
+section:last-child { border: 0; padding-bottom: 0; }
+h2 { font-size: 15px; color: var(--amber); margin: 0 0 7px; }
+.row, .scale { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row { min-height: 34px; font-size: 14px; }
+label { margin: 0; }
+output { font-variant-numeric: tabular-nums; }
+input[type=range] { padding: 0; width: 100%; height: 22px; accent-color: var(--amber); }
+input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--amber); }
+.scale, .scale button { color: var(--muted); font-size: 12px; }
+.scale button { text-decoration: underline; }
+select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--edge); border-radius: 5px; padding: 4px; }
+</style>

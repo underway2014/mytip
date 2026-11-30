@@ -225,7 +225,10 @@ impl<'de> Visitor<'de> for ImportRows<'_> {
         for (key, value) in &header.preferences {
             let valid = match key.as_str() {
                 "anchor" => serde_json::from_str::<(i32, i32)>(value).is_ok(),
-                "pinned" => matches!(value.as_str(), "true" | "false"),
+                "transparency" => value.parse::<u8>().is_ok_and(|n| n <= 100),
+                "pinned" | "defaultCentered" | "defaultManual" => {
+                    matches!(value.as_str(), "true" | "false")
+                }
                 _ => false,
             };
             if !valid {
@@ -362,8 +365,8 @@ mod tests {
                     repeat_days: 7,
                     hourly: false,
                     monthly: false,
-                    centered: false,
-                    manual: false,
+                    centered: Some(false),
+                    manual: Some(false),
                 },
                 at,
             )
@@ -378,6 +381,9 @@ mod tests {
             .unwrap();
         source.set_pref("anchor", "[20,30]").unwrap();
         source.set_pref("pinned", "true").unwrap();
+        source.set_pref("transparency", "65").unwrap();
+        source.set_pref("defaultCentered", "false").unwrap();
+        source.set_pref("defaultManual", "false").unwrap();
         let file = a.path().join("桌角日历.json");
         export(&a.path().join("calendar.sqlite3"), &file).unwrap();
         let copied = b.path().join("备份.json");
@@ -393,8 +399,8 @@ mod tests {
                 repeat_days: 0,
                 hourly: false,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             at,
         )
@@ -422,6 +428,11 @@ mod tests {
             "only-b"
         );
         assert_eq!(dest.pref("pinned").unwrap(), None);
+        assert_eq!(dest.pref("transparency").unwrap(), None);
+        let mut invalid = original;
+        invalid[0]["preferences"]["transparency"] = "101".into();
+        fs::write(&copied, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        assert!(preview(&copied).is_err());
     }
 
     #[test]
@@ -440,8 +451,8 @@ mod tests {
                     repeat_days: 0,
                     hourly: true,
                     monthly: false,
-                    centered: false,
-                    manual: false,
+                    centered: Some(false),
+                    manual: Some(false),
                 },
                 at,
             )
@@ -490,8 +501,8 @@ mod tests {
                     repeat_days: 0,
                     hourly: false,
                     monthly: true,
-                    centered: true,
-                    manual: true,
+                    centered: Some(true),
+                    manual: Some(true),
                 },
                 at,
             )
@@ -613,8 +624,8 @@ mod tests {
                 repeat_days: 1,
                 hourly: false,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             past - 1,
         )

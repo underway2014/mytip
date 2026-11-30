@@ -12,6 +12,7 @@ const emit = defineEmits<{
   open: [item: Reminder];
   add: [];
   back: [];
+  settings: [];
 }>();
 const day = computed(() => new Date(props.selected));
 const formatAlmanac = shallowRef<typeof import("./almanac").almanac>();
@@ -120,6 +121,7 @@ async function arrow(e: KeyboardEvent, t: number) {
       </button>
       <button class="icon" aria-label="上个月" @click="month(-1)">‹</button>
       <button class="icon" aria-label="下个月" @click="month(1)">›</button>
+      <button id="open-settings" class="icon" title="设置" aria-label="设置" @click="emit('settings')">⚙</button>
     </header>
     <div class="week">
       <span v-for="w in '一二三四五六日'" :key="w">{{ w }}</span>

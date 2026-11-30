@@ -111,14 +111,105 @@ pub fn place(window: &WebviewWindow, state: &Core, view: &str, moved: bool) -> R
     Ok(())
 }
 
-pub struct TrayMenu(MenuItem<tauri::Wry>, CheckMenuItem<tauri::Wry>);
+// Position the settings window next to the saved compact card, even when
+// the user opens it from an expanded view anchored on another monitor.
+pub fn place_settings(main: &WebviewWindow, settings: &WebviewWindow) -> Result<()> {
+    let monitor = main
+        .current_monitor()
+        .map_err(error)?
+        .ok_or("找不到显示器")?;
+    let area = monitor.work_area();
+    settings.set_position(area.position).map_err(error)?;
+    let size = settings.outer_size().map_err(error)?;
+    let px = |n: f64| (n * monitor.scale_factor()).round() as i32;
+    let left = area.position.x;
+    let top = area.position.y;
+    let right = left + area.size.width as i32;
+    let bottom = top + area.size.height as i32;
+    let w = size.width as i32;
+    let h = size.height as i32;
+    let (cx, cy) = main
+        .state::<Core>()
+        .db()?
+        .pref("anchor")?
+        .and_then(|s| serde_json::from_str::<(i32, i32)>(&s).ok())
+        .unwrap_or((right - px(256.), top + px(16.)));
+    let gap = px(12.);
+    let max_x = (right - w).max(left);
+    let max_y = (bottom - h).max(top);
+    let y = cy.clamp(top, max_y);
+    let x = cx.clamp(left, max_x);
+    let candidates = [
+        (cx - w - gap, y),
+        (cx + px(240.) + gap, y),
+        (x, cy + px(140.) + gap),
+        (x, cy - h - gap),
+    ];
+    let (x, y) = candidates
+        .into_iter()
+        .find(|&(x, y)| (left..=max_x).contains(&x) && (top..=max_y).contains(&y))
+        .unwrap_or((x, y));
+    settings
+        .set_position(PhysicalPosition::new(x, y))
+        .map_err(error)
+}
+
+pub struct TrayMenu {
+    toggle: MenuItem<tauri::Wry>,
+    pin: CheckMenuItem<tauri::Wry>,
+    #[cfg(windows)]
+    startup: CheckMenuItem<tauri::Wry>,
+}
+
+#[cfg(windows)]
+pub fn autostart_name(app: &AppHandle) -> &str {
+    app.config()
+        .product_name
+        .as_deref()
+        .unwrap_or(&app.config().identifier)
+}
+
+pub fn set_pinned(app: &AppHandle, value: bool) -> Result<()> {
+    let core = app.state::<Core>();
+    let old = core.db()?.pref("pinned")?.as_deref() == Some("true");
+    let window = app.get_webview_window("main").ok_or("窗口未就绪")?;
+    let menu = app.state::<TrayMenu>();
+    let change = || -> Result<()> {
+        window.set_always_on_top(value).map_err(error)?;
+        menu.pin.set_checked(value).map_err(error)?;
+        core.db()?.set_pref("pinned", &value.to_string())
+    };
+    if let Err(e) = change() {
+        let _ = window.set_always_on_top(old);
+        let _ = menu.pin.set_checked(old);
+        return Err(e);
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub fn set_autostart(app: &AppHandle, value: bool) -> Result<()> {
+    let name = autostart_name(app);
+    let menu = app.state::<TrayMenu>();
+    let old = crate::autostart::enabled(name)?;
+    if let Err(e) = crate::autostart::set(name, value) {
+        let _ = menu.startup.set_checked(old);
+        return Err(e);
+    }
+    if let Err(e) = menu.startup.set_checked(value) {
+        crate::autostart::set(name, old)?;
+        let _ = menu.startup.set_checked(old);
+        return Err(error(e));
+    }
+    Ok(())
+}
 
 pub fn restore_preferences(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
     let core = app.state::<Core>();
     let pinned = core.db()?.pref("pinned")?.as_deref() == Some("true");
     window.set_always_on_top(pinned).map_err(error)?;
     app.state::<TrayMenu>()
-        .1
+        .pin
         .set_checked(pinned)
         .map_err(error)?;
     place(window, &core, "card", false)
@@ -160,7 +251,7 @@ fn visibility(app: &AppHandle, visible: bool) -> Result<()> {
     })
     .map_err(error)?;
     if let Some(menu) = app.try_state::<TrayMenu>() {
-        menu.0
+        menu.toggle
             .set_text(if visible {
                 "隐藏日历"
             } else {
@@ -191,24 +282,19 @@ pub fn tray(app: &AppHandle) -> Result<()> {
     let exit = MenuItem::with_id(app, "exit", "退出", true, None::<&str>).map_err(error)?;
     let menu = Menu::with_items(app, &[&toggle, &add, &pin]).map_err(error)?;
     #[cfg(windows)]
-    let startup_name = app
-        .config()
-        .product_name
-        .clone()
-        .unwrap_or_else(|| app.config().identifier.clone());
-    #[cfg(windows)]
     let startup = CheckMenuItem::with_id(
         app,
         "autostart",
         "登录 Windows 时启动",
         true,
-        crate::autostart::enabled(&startup_name).unwrap_or(false),
+        crate::autostart::enabled(autostart_name(app)).unwrap_or(false),
         None::<&str>,
     )
     .map_err(error)?;
     #[cfg(windows)]
     menu.append(&startup).map_err(error)?;
     for (id, label) in [
+        ("settings", "设置…"),
         ("backup-export", "导出全部数据…"),
         ("backup-import", "导入备份…"),
     ] {
@@ -216,7 +302,12 @@ pub fn tray(app: &AppHandle) -> Result<()> {
         menu.append(&item).map_err(error)?;
     }
     menu.append(&exit).map_err(error)?;
-    app.manage(TrayMenu(toggle, pin.clone()));
+    app.manage(TrayMenu {
+        toggle,
+        pin: pin.clone(),
+        #[cfg(windows)]
+        startup: startup.clone(),
+    });
     let icon = app.default_window_icon().ok_or("应用图标缺失")?.clone();
     TrayIconBuilder::new()
         .icon(icon)
@@ -244,26 +335,26 @@ pub fn tray(app: &AppHandle) -> Result<()> {
                         visibility(app, true)?;
                         w.emit("open-editor", ()).map_err(error)?;
                     }
-                    "pin" => {
-                        let enabled = pin.is_checked().map_err(error)?;
-                        w.set_always_on_top(enabled).map_err(error)?;
-                        app.state::<Core>()
-                            .db()?
-                            .set_pref("pinned", &enabled.to_string())?;
-                    }
+                    "pin" => crate::settings::apply(
+                        app,
+                        crate::settings::Setting::Pinned(pin.is_checked().map_err(error)?),
+                    )?,
                     #[cfg(windows)]
-                    "autostart" => {
-                        let enabled = startup.is_checked().map_err(error)?;
-                        if let Err(e) = crate::autostart::set(&startup_name, enabled) {
-                            startup.set_checked(!enabled).map_err(error)?;
-                            visibility(app, true)?;
-                            w.emit("desktop-error", format!("无法更改登录启动设置：{e}"))
-                                .map_err(error)?;
-                        }
+                    "autostart" => crate::settings::apply(
+                        app,
+                        crate::settings::Setting::Autostart(startup.is_checked().map_err(error)?),
+                    )?,
+                    "settings" => {
+                        let app = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            if let Err(e) = crate::settings::open_settings(app.clone()).await {
+                                let _ = app.emit_to("main", "desktop-error", e);
+                            }
+                        });
                     }
                     id @ ("backup-export" | "backup-import") => {
                         visibility(app, true)?;
-                        crate::backup_ui::open(app, w, id == "backup-import");
+                        crate::backup_ui::open(app, w.clone(), id == "backup-import");
                     }
                     "exit" => app.exit(0),
                     _ => (),
@@ -272,6 +363,7 @@ pub fn tray(app: &AppHandle) -> Result<()> {
             })();
             if let Err(e) = result {
                 eprintln!("托盘操作失败: {e}");
+                let _ = w.emit("desktop-error", e);
             }
         })
         .build(app)

@@ -95,6 +95,11 @@ button:hover {
   background: var(--paper);
   scrollbar-width: thin;
 }
+html:has(.sheet.compact) { background: transparent; }
+.sheet.compact {
+  background: color-mix(in srgb, var(--paper) var(--paper-opacity, 100%), transparent);
+}
+.compact.translucent .card { text-shadow: 0 0 2px var(--paper), 0 0 3px var(--paper); }
 .card {
   padding: 11px 13px;
   user-select: none;

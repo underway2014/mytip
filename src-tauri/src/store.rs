@@ -70,10 +70,8 @@ pub enum Change {
         hourly: bool,
         #[serde(default)]
         monthly: bool,
-        #[serde(default = "default_enabled")]
-        centered: bool,
-        #[serde(default = "default_enabled")]
-        manual: bool,
+        centered: Option<bool>,
+        manual: Option<bool>,
     },
     Edit {
         centered: Option<bool>,
@@ -105,8 +103,16 @@ pub enum Change {
     },
 }
 
-fn default_enabled() -> bool {
-    true
+pub fn delivery_preference(conn: &Connection, key: &str, explicit: Option<bool>) -> Result<bool> {
+    if let Some(value) = explicit {
+        return Ok(value);
+    }
+    conn.query_row(
+        "SELECT coalesce((SELECT value FROM preferences WHERE key=?1),'true') = 'true'",
+        [key],
+        |r| r.get(0),
+    )
+    .map_err(error)
 }
 
 #[derive(Debug, Serialize)]
@@ -413,6 +419,8 @@ impl Store {
                 {
                     return Err("不支持的重复周期".into());
                 }
+                let centered = delivery_preference(&tx, "defaultCentered", centered)?;
+                let manual = delivery_preference(&tx, "defaultManual", manual)?;
                 let planned = if hourly {
                     Some(crate::recurrence::utc(due)?)
                 } else if repeat_days == 0 && !monthly {
@@ -668,6 +676,44 @@ mod tests {
     }
 
     #[test]
+    fn delivery_defaults_apply_only_to_new_occurrences_without_overrides() {
+        let mut s = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
+        for (id, extra) in [
+            ("original", serde_json::json!({"hourly":true})),
+            ("use-default", serde_json::json!({})),
+            ("override", serde_json::json!({"centered":true})),
+        ] {
+            if id == "use-default" {
+                s.set_pref("defaultCentered", "false").unwrap();
+                s.set_pref("defaultManual", "false").unwrap();
+            }
+            let mut action = serde_json::json!({"kind":"create", "id":id, "title":id, "due":100});
+            action
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            s.change(serde_json::from_value(action).unwrap(), 0)
+                .unwrap();
+        }
+        let batch = s.take_due(100).unwrap();
+        assert_eq!(batch.system.as_deref(), Some("use-default"));
+        let center = batch.center.unwrap();
+        assert_eq!(center.count, 2);
+        assert!(center.manual);
+        let settings = |id: &str| {
+            s.0.query_row(
+                "SELECT centered,manual FROM reminders WHERE id=?1",
+                [id],
+                |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(settings("override"), (true, false));
+        assert_eq!(settings("original"), (true, true));
+        assert!(s.take_due(3_600_100).unwrap().center.unwrap().manual);
+    }
+
+    #[test]
     fn center_queue_keeps_the_active_batch_and_each_reminders_dwell_choice() {
         let mut s = Store::initialize(Connection::open_in_memory().unwrap()).unwrap();
         for (id, due, manual) in [
@@ -775,8 +821,8 @@ mod tests {
                     repeat_days: 7,
                     hourly: false,
                     monthly: false,
-                    centered: false,
-                    manual: false,
+                    centered: Some(false),
+                    manual: Some(false),
                 },
                 due - 1,
             )
@@ -830,8 +876,8 @@ mod tests {
                 repeat_days: 1,
                 hourly: false,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             due - 1000,
         )
@@ -874,8 +920,8 @@ mod tests {
                 repeat_days: 0,
                 hourly: true,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             due - 1000,
         )
@@ -920,8 +966,8 @@ mod tests {
                     repeat_days: 0,
                     hourly: false,
                     monthly: true,
-                    centered: false,
-                    manual: false,
+                    centered: Some(false),
+                    manual: Some(false),
                 },
                 due - 1,
             )
@@ -976,8 +1022,8 @@ mod tests {
                 repeat_days: 1,
                 hourly: false,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             due - 1,
         )
@@ -1022,8 +1068,8 @@ mod tests {
                 repeat_days: 0,
                 hourly: false,
                 monthly: false,
-                centered: false,
-                manual: false,
+                centered: Some(false),
+                manual: Some(false),
             },
             100,
         )
@@ -1096,8 +1142,8 @@ mod tests {
                         repeat_days: 0,
                         hourly: false,
                         monthly: false,
-                        centered: false,
-                        manual: false,
+                        centered: Some(false),
+                        manual: Some(false),
                     },
                     100,
                 )

@@ -16,12 +16,21 @@ import {
   type Reminder,
   type View,
 } from "./model";
+import { watchSettings } from "./settings";
 import CalendarView from "./CalendarView.vue";
 import EditorView from "./EditorView.vue";
 import OverdueView from "./OverdueView.vue";
 
+const transparency = ref(0);
+const defaults = ref({ centered: true, manual: true });
+const previewCard = ref(false);
+let previewFocus: HTMLElement | null = null;
+async function openSettings() {
+  try { await invoke("open_settings"); } catch (e) { failure.value = String(e); }
+}
 const view = ref<View>("card"),
   now = ref(Date.now());
+const displayed = computed(() => previewCard.value ? "card" : view.value);
 // An explicit choice denotes a local calendar date, even after a time zone change.
 const browsedDay = ref<[number, number, number] | null>(null);
 const today = computed(() => +midnight(new Date(now.value)));
@@ -57,11 +66,11 @@ let visible = true,
 let layoutQueue: Promise<unknown> = Promise.resolve();
 const unlisten: UnlistenFn[] = [];
 function resize(moved = false) {
-  const target = view.value;
+  const target = displayed.value;
   layoutQueue = layoutQueue
     .catch(() => {})
     .then(() => {
-      if (view.value === target && isTauri())
+      if (displayed.value === target && isTauri())
         return invoke("layout", { view: target, moved });
     })
     .catch((e) => {
@@ -112,6 +121,7 @@ function flash(text: string) {
   noticeTimer = window.setTimeout(() => (notice.value = ""), 1600);
 }
 async function go(target: View, focus = "") {
+  previewCard.value = false;
   if (target === "card") listView.value = null;
   if (target === "calendar" || target === "overdue") listView.value = target;
   view.value = target;
@@ -295,7 +305,29 @@ onMounted(async () => {
         if (view.value === "card") void resize(true);
       }),
     );
+    unlisten.push(await listen<number>("transparency-preview", ({ payload }) => { transparency.value = payload; }));
+    unlisten.push(await listen("settings-preview-card", async () => {
+      if (view.value !== "card" && !previewCard.value) {
+        previewFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        previewCard.value = true;
+        await resize();
+      }
+    }));
+    unlisten.push(await listen("settings-closed", async () => {
+      if (previewCard.value) {
+        previewCard.value = false;
+        await nextTick();
+        await resize();
+        previewFocus?.focus();
+      }
+      previewFocus = null;
+    }));
+    unlisten.push(await watchSettings(s => {
+      transparency.value = s.transparency;
+      defaults.value = { centered: s.defaultCentered, manual: s.defaultManual };
+    }));
     unlisten.push(await listen("backup-restored", async () => {
+      previewCard.value = false;
       active.value = null;
       browsedDay.value = null;
       await go("card", "date");
@@ -326,8 +358,8 @@ onUnmounted(() => {
 });
 </script>
 <template>
-  <main :class="['sheet', view === 'card' ? 'compact' : 'expanded']">
-    <section v-if="view === 'card'" class="card">
+  <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%' }">
+    <section v-if="displayed === 'card'" class="card" :inert="previewCard">
       <header class="cardhead">
         <div
           class="drag"
@@ -391,10 +423,11 @@ onUnmounted(() => {
     </section>
     <CalendarView
       v-if="listView === 'calendar'"
-      v-show="view === 'calendar'"
+      v-show="displayed === 'calendar'"
       :selected="selected"
       :now="now"
       :revision="revision"
+      @settings="openSettings"
       @select="selectDay"
       @open="openItem"
       @add="add(true)"
@@ -402,23 +435,25 @@ onUnmounted(() => {
     />
     <EditorView
       v-if="view === 'editor'"
+      v-show="!previewCard"
       ref="editor"
       :item="editing ? active : null"
       :series="editingSeries"
+      :defaults="defaults"
       :day="editorDay"
       @back="leaveEditor()"
       @saved="leaveEditor(true)"
     />
     <OverdueView
       v-if="listView === 'overdue'"
-      v-show="view === 'overdue'"
+      v-show="displayed === 'overdue'"
       ref="overdueView"
       :revision="revision"
       @open="openItem"
       @notice="flash"
       @back="go('card', 'card-item')"
     />
-    <section v-if="view === 'detail' && active" class="panel detail">
+    <section v-if="view === 'detail' && active" v-show="!previewCard" class="panel detail">
       <header class="bar">
         <button id="detail-back" class="icon" aria-label="返回" @click="back">
           ‹

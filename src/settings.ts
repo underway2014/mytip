@@ -1,0 +1,29 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export interface Settings {
+  transparency: number;
+  pinned: boolean;
+  autostart: boolean | null;
+  defaultCentered: boolean;
+  defaultManual: boolean;
+}
+
+export const readSettings = () => invoke<Settings>("read_settings");
+
+// Subscribe first so an older initial read can never overwrite a newer change.
+export async function watchSettings(apply: (settings: Settings) => void) {
+  let changed = false;
+  const stop = await listen<Settings>("settings-changed", ({ payload }) => {
+    changed = true;
+    apply(payload);
+  });
+  try {
+    const initial = await readSettings();
+    if (!changed) apply(initial);
+    return stop;
+  } catch (e) {
+    stop();
+    throw e;
+  }
+}

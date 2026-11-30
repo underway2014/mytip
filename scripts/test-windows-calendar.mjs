@@ -1,6 +1,7 @@
 // Run against the dedicated build from qa.tauri.json. All reminders and WebView
 // data live in a temporary directory owned by this run.
 import { exerciseSeries, exerciseCardLabels } from "./test-windows-series.mjs";
+import { exerciseSettings, sampleBackdrop } from "./test-windows-settings.mjs";
 import { exerciseCenter } from "./test-windows-center.mjs";
 import { exerciseOverdue } from "./test-windows-overdue.mjs";
 import { exerciseRecovery } from "./test-windows-recovery.mjs";
@@ -301,6 +302,21 @@ async function main() {
     if (process.argv.includes("--center-only")) {
       await exerciseCenter({ port, mainId:page.id, child, dbPath, evaluate, request, waitFor });
       console.log("中央提醒窗口回归通过");
+      return;
+    }
+    const restarting = process.argv.includes("--settings-only");
+    await exerciseSettings({ port, child, evaluate, waitFor, restarting, dbPath });
+    if (restarting) {
+      socket.close();
+      await stop();
+      await start(false);
+      await waitFor(() => {
+        try {
+          const [black, white] = sampleBackdrop(child.pid);
+          return Math.abs(white-black-127) <= 5;
+        } catch { return false; }
+      }, "应用重启后仍为 50% 透明度", child);
+      console.log("设置窗口、桌面像素、提醒默认值、草稿和重启回归通过");
       return;
     }
     const result = await evaluate(

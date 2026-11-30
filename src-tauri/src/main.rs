@@ -6,6 +6,7 @@ mod backup_ui;
 mod center;
 mod desktop;
 mod recurrence;
+mod settings;
 mod store;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -193,6 +194,7 @@ fn main() {
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
     builder
+        .manage(settings::Opening(Mutex::new(())))
         .manage(backup_ui::DialogLock(Mutex::new(())))
         .manage(StartHidden(AtomicBool::new(
             std::env::args_os().any(|a| a == "--autostart"),
@@ -205,6 +207,11 @@ fn main() {
             counts,
             page,
             change,
+            settings::open_settings,
+            settings::read_settings,
+            settings::write_setting,
+            settings::preview_transparency,
+            settings::settings_backup,
             desktop::layout,
             center::center_ready,
             center::center_action,
@@ -223,9 +230,6 @@ fn main() {
                 rebase: AtomicBool::new(false),
             });
             let w = app.get_webview_window("main").ok_or("窗口未就绪")?;
-            if let Ok(theme) = w.theme() {
-                desktop::update_background(&w, theme);
-            }
             desktop::place(&w, &app.state::<Core>(), "card", false)?;
             desktop::tray(app.handle())?;
             #[cfg(target_os = "windows")]
@@ -237,17 +241,19 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            if window.label() == "settings" {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    let _ = settings::broadcast(window.app_handle());
+                    let _ = window.emit_to("main", "settings-closed", ());
+                }
+                return;
+            }
             if window.label() != "main" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     center::close_requested(window);
                 }
                 return;
-            }
-            if let tauri::WindowEvent::ThemeChanged(theme) = event {
-                if let Some(w) = window.get_webview_window("main") {
-                    desktop::update_background(&w, *theme);
-                }
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();

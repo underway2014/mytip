@@ -66,7 +66,7 @@ export async function exerciseSeries() {
       await until(() => byText(".more button", "编辑本次"));
       byText(".more button", "编辑本次").click();
       await until(() => el("#delivery"));
-      if (el("#delivery").selectedOptions[0].textContent !== "Windows 系统通知") throw Error("未保留系统通知选择");
+      if (el("#delivery").selectedOptions[0].textContent !== "系统通知") throw Error("未保留系统通知选择");
       el('[aria-label="返回"]').click();
       await until(() => byText(".detail button", "完成本次"));
       el("#more").click();

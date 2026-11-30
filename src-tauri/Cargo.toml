@@ -1,6 +1,6 @@
 [package]
 name = "mytip"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2021"
 description = "桌角日历与本地提醒"
 
@@ -11,7 +11,7 @@ tauri-build = { version = "2", features = [] }
 tempfile = "3"
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = "2"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }

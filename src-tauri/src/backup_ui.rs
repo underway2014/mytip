@@ -47,7 +47,7 @@ fn run(app: &AppHandle, window: &WebviewWindow, importing: bool) -> Result<()> {
             .with_timezone(&Local)
             .format("%Y-%m-%d %H:%M")
             .to_string();
-        let details = format!("文件：{}\n备份时间：{date}\n待办 {} 条，已完成 {} 条，重复组 {} 个。\n\n恢复将替换本机全部提醒和窗口设置，并关闭当前编辑。替换前会自动保存本机数据。确定恢复？",
+        let details = format!("文件：{}\n备份时间：{date}\n待办 {} 条，已完成 {} 条，重复组 {} 个。\n\n恢复将替换本机全部提醒和应用设置，并关闭当前编辑。替换前会自动保存本机数据。确定恢复？",
             source.display(), preview.pending, preview.completed, preview.series);
         if MessageDialog::new()
             .set_parent(window)
@@ -61,15 +61,17 @@ fn run(app: &AppHandle, window: &WebviewWindow, importing: bool) -> Result<()> {
             return Ok(());
         }
         let core = app.state::<Core>();
-        window.set_enabled(false).map_err(error)?;
+        let main = app.get_webview_window("main").ok_or("日历窗口未就绪")?;
+        main.set_enabled(false).map_err(error)?;
         let restored = core
             .db()
             .and_then(|mut store| preview.restore(&mut store, &directory.join("backups")));
         if restored.is_ok() {
             core.wake();
             let _ = app.emit("backup-restored", ());
+            let _ = crate::settings::broadcast(app);
         }
-        let enabled = window.set_enabled(true);
+        let enabled = main.set_enabled(true);
         let recovery = restored?;
         let mut message = format!(
             "数据已恢复。恢复前的本机备份保存在：\n{}",
@@ -77,7 +79,7 @@ fn run(app: &AppHandle, window: &WebviewWindow, importing: bool) -> Result<()> {
         );
         if let Err(e) = enabled
             .map_err(error)
-            .and_then(|_| desktop::restore_preferences(app, window))
+            .and_then(|_| desktop::restore_preferences(app, &main))
         {
             message.push_str(&format!("\n窗口设置未能立即应用：{e}"));
         }

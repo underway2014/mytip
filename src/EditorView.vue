@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
 import { db, localInput, midnight, repeatChoice, repeatLabels, type Reminder, type RepeatChoice } from "./model";
-const props = defineProps<{ item: Reminder | null; day: number; series: boolean }>();
+const props = defineProps<{ item: Reminder | null; day: number; series: boolean; defaults: { centered: boolean; manual: boolean } }>();
 const emit = defineEmits<{ back: []; saved: [] }>();
 const day = new Date(props.day);
 day.setHours(9, 0, 0, 0);
@@ -18,9 +18,10 @@ const id = props.item?.id ?? crypto.randomUUID();
 const title = ref(props.item?.title ?? ""),
   mode = ref(initialMode),
   date = ref(initialDate);
-const initialManual = props.item?.centered ? props.item.manual : true;
+const initialManual = props.item ? (!props.item.centered || props.item.manual) : props.defaults.manual;
+const initialCentered = props.item?.centered ?? props.defaults.centered;
 const manual = ref(initialManual);
-const centered = ref(props.item?.centered ?? true);
+const centered = ref(initialCentered);
 const repeat = ref<RepeatChoice>(repeatChoice(props.item));
 const error = ref(""),
   saving = ref(false),
@@ -32,7 +33,7 @@ const dirty = computed(
     title.value !== (props.item?.title ?? "") ||
     mode.value !== initialMode ||
     repeat.value !== repeatChoice(props.item) ||
-    centered.value !== (props.item?.centered ?? true) ||
+    centered.value !== initialCentered ||
     (centered.value && manual.value !== initialManual) ||
     date.value !== initialDate,
 );
@@ -187,7 +188,7 @@ async function save() {
         <label for="delivery">提示方式</label>
         <select id="delivery" v-model="centered">
           <option :value="true">屏幕中央动效</option>
-          <option :value="false">Windows 系统通知</option>
+          <option :value="false">系统通知</option>
         </select>
       </div>
       <div v-if="centered && !series" class="repeat-field">
