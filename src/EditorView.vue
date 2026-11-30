@@ -110,7 +110,7 @@ async function save() {
 </script>
 <template>
   <section class="panel">
-    <header class="bar">
+    <header class="bar editor-bar" data-tauri-drag-region="deep">
       <button class="icon" aria-label="返回" @click="back">‹</button>
       <h1>{{ series ? "从本次起修改" : item ? "编辑提醒" : "添加提醒" }}</h1>
     </header>

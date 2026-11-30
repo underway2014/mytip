@@ -264,6 +264,17 @@ html:has(.sheet.compact) { background: transparent; }
   margin-bottom: 18px;
   min-height: 26px;
 }
+.editor-bar {
+  height: 36px;
+  margin: -15px -15px 18px;
+  padding-inline: 15px;
+  app-region: drag;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.editor-bar:active { cursor: grabbing; }
+.editor-bar > button { app-region: no-drag; }
 h1,
 h2,
 p {
