@@ -139,7 +139,7 @@ export async function exerciseScenes({
   let imported;
   try {
     await check(
-      () => run("document.querySelector('#scene-select')?.options.length>=2"),
+      () => run("document.querySelector('#scene-select')?.options.length===1 && document.querySelector('#scene-select').value==='ember-fox'"),
       "内置场景",
     );
     const before = snapshot();
@@ -171,7 +171,7 @@ export async function exerciseScenes({
     }
     await run(button("预览"));
     await waitReady(run);
-    await capture("cat");
+    await capture("ember-fox");
     await run(
       "document.querySelector('.sample canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()",
     );
@@ -201,7 +201,7 @@ export async function exerciseScenes({
     );
     await request("Emulation.setEmulatedMedia", { features: [] }, settings);
     assert.deepEqual(snapshot(), before);
-    const create = call("scene_manage", { operation: "create", key: "bird" });
+    const create = call("scene_manage", { operation: "create", key: "ember-fox" });
     await run(
       "window.__draft=null;setTimeout(()=>" +
         create +
@@ -229,11 +229,10 @@ export async function exerciseScenes({
       "创作文件夹已加载",
     );
     await waitReady(run);
-    await capture("bird");
-    const archive = path.join(dir, "bird.zip");
+    const archive = path.join(dir, "ember-fox.zip");
     await run(
       "setTimeout(()=>" +
-        call("scene_manage", { operation: "export", key: "bird" }) +
+        call("scene_manage", { operation: "export", key: "ember-fox" }) +
         ",0);true",
     );
     dialog("导出提醒场景", archive);
@@ -520,7 +519,7 @@ export async function exerciseScenes({
           );
           console.log(secondMonitor.trim());
           console.log(probe.trim());
-          await delay(1500); // Display changes replay the one-second flight on the new monitor.
+          await delay(2300); // Allow the entrance and grooming motion to finish on the new monitor.
           resources("角色停稳");
           await evaluate(
             `window.__sceneDraws=0;{

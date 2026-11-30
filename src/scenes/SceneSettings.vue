@@ -21,16 +21,13 @@ const count = ref(1),
 const current = computed(() =>
   library.value.items.find((i) => i.key === selected.value),
 );
-const templateName = computed(() =>
-  /^\d+$/.test(selected.value) ? "小猫" : current.value?.name ?? "小猫",
-);
 async function refresh() {
   library.value = await invoke<Library>("scene_library");
 }
 onMounted(async () => {
   try {
     await refresh();
-    selected.value = library.value.active || "cat";
+    selected.value = library.value.active || "ember-fox";
   } catch (e) {
     failure.value = String(e);
   }
@@ -58,7 +55,7 @@ async function manage(operation: string, key = selected.value) {
       message.value = "已载入，可预览后启用。";
     }
     if (operation === "remove") {
-      selected.value = library.value.active || "cat";
+      selected.value = library.value.active || "ember-fox";
       preview.value = false;
     }
     if (operation === "enable")
@@ -190,7 +187,7 @@ const title = computed(() =>
       <p>复制内置角色，编辑 scene.js 或替换模型，再选择项目文件夹预览。</p>
       <div class="tools">
         <button class="secondary" :disabled="busy" @click="manage('create')">
-          从{{ templateName }}示例创建…
+          从火狐示例创建…
         </button>
         <button class="secondary" :disabled="busy" @click="manage('reload')">
           重新加载文件夹…

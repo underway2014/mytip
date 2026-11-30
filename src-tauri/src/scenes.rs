@@ -14,7 +14,7 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const MAX: usize = 12 * 1024 * 1024;
-const EXAMPLES: [&str; 3] = ["cat", "bird", "ember-fox"];
+const BUILTIN: &str = "ember-fox";
 type Files = BTreeMap<String, Vec<u8>>;
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -256,34 +256,25 @@ fn pack(files: &Files) -> Result<Vec<u8>> {
     }
     Ok(z.finish().map_err(error)?.into_inner())
 }
-fn example(key: &str) -> Option<Files> {
+fn example() -> Files {
     macro_rules! asset {
         ($file:literal) => {
-            match key {
-                "cat" => include_bytes!(concat!("../../examples/scenes/cat/", $file)).as_slice(),
-                "bird" => include_bytes!(concat!("../../examples/scenes/bird/", $file)).as_slice(),
-                "ember-fox" => {
-                    include_bytes!(concat!("../../examples/scenes/ember-fox/", $file)).as_slice()
-                }
-                _ => return None,
-            }
+            include_bytes!(concat!("../../examples/scenes/ember-fox/", $file)).as_slice()
         };
     }
-    Some(
-        [
-            ("manifest.json", asset!("manifest.json")),
-            ("character.glb", asset!("character.glb")),
-            ("preview.png", asset!("preview.png")),
-            ("scene.js", asset!("scene.js")),
-            (
-                "scene.d.ts",
-                include_bytes!("../../examples/scenes/scene.d.ts").as_slice(),
-            ),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.into(), v.to_vec()))
-        .collect(),
-    )
+    [
+        ("manifest.json", asset!("manifest.json")),
+        ("character.glb", asset!("character.glb")),
+        ("preview.png", asset!("preview.png")),
+        ("scene.js", asset!("scene.js")),
+        (
+            "scene.d.ts",
+            include_bytes!("../../examples/scenes/scene.d.ts").as_slice(),
+        ),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.into(), v.to_vec()))
+    .collect()
 }
 fn library_db(app: &AppHandle) -> Result<Connection> {
     let db = Connection::open(
@@ -302,15 +293,15 @@ fn library_db(app: &AppHandle) -> Result<Connection> {
 pub fn active(app: &AppHandle) -> Result<String> {
     library_db(app)?
         .query_row(
-            "SELECT COALESCE((SELECT active FROM selection WHERE slot=1),'')",
-            [],
+            "SELECT COALESCE((SELECT active FROM selection WHERE slot=1 AND (active=? OR EXISTS (SELECT 1 FROM packages WHERE key=selection.active))),'')",
+            [BUILTIN],
             |r| r.get(0),
         )
         .map_err(error)
 }
 fn archive(db: &Connection, key: &str) -> Result<Vec<u8>> {
-    if let Some(f) = example(key) {
-        return pack(&f);
+    if key == BUILTIN {
+        return pack(&example());
     }
     db.query_row("SELECT archive FROM packages WHERE key=?", [key], |r| {
         r.get(0)
@@ -318,8 +309,8 @@ fn archive(db: &Connection, key: &str) -> Result<Vec<u8>> {
     .map_err(error)
 }
 fn data(app: &AppHandle, key: &str) -> Result<Files> {
-    if let Some(f) = example(key) {
-        return Ok(f);
+    if key == BUILTIN {
+        return Ok(example());
     }
     unpack(&archive(&library_db(app)?, key)?)
 }
@@ -334,15 +325,12 @@ fn settings(w: &WebviewWindow) -> Result<()> {
 pub fn scene_library(window: WebviewWindow) -> Result<Library> {
     settings(&window)?;
     let db = library_db(window.app_handle())?;
-    let mut items = Vec::new();
-    for key in EXAMPLES {
-        let m = validate(&example(key).unwrap())?;
-        items.push(Item {
-            key: key.into(),
-            name: m.name,
-            version: m.version,
-        });
-    }
+    let m = validate(&example())?;
+    let mut items = vec![Item {
+        key: BUILTIN.into(),
+        name: m.name,
+        version: m.version,
+    }];
     let mut q = db
         .prepare("SELECT key,name,version FROM packages ORDER BY key DESC")
         .map_err(error)?;
@@ -493,7 +481,7 @@ fn manage(window: &WebviewWindow, op: &str, key: &str) -> Result<Option<String>>
             tmp.persist(path).map_err(error)?;
         }
         "create" => {
-            let files = example(key).unwrap_or_else(|| example("cat").unwrap());
+            let files = example();
             let Some(parent) = picker.set_title("选择示例项目的上级目录").pick_folder()
             else {
                 return Ok(None);
@@ -522,10 +510,8 @@ mod tests {
     use super::*;
     #[test]
     fn examples_round_trip() {
-        for key in EXAMPLES {
-            let f = example(key).unwrap();
-            assert_eq!(unpack(&pack(&f).unwrap()).unwrap(), f);
-        }
+        let files = example();
+        assert_eq!(unpack(&pack(&files).unwrap()).unwrap(), files);
     }
     #[test]
     fn invalid_update_preserves_library() {
@@ -534,7 +520,7 @@ mod tests {
             "CREATE TABLE packages(key INTEGER PRIMARY KEY,name,version,archive UNIQUE)",
         )
         .unwrap();
-        let bytes = pack(&example("cat").unwrap()).unwrap();
+        let bytes = pack(&example()).unwrap();
         let key = install(&db, &bytes).unwrap();
         assert_eq!(key, install(&db, &bytes).unwrap());
         assert!(install(&db, b"corrupt").is_err());
@@ -542,10 +528,10 @@ mod tests {
     }
     #[test]
     fn rejects_external_assets_and_new_api() {
-        let mut f = example("cat").unwrap();
+        let mut f = example();
         let m: serde_json::Value = serde_json::from_slice(&f["manifest.json"]).unwrap();
         for (key, value) in [
-            ("model", serde_json::json!("../cat.glb")),
+            ("model", serde_json::json!("../outside.glb")),
             ("apiVersion", serde_json::json!(2)),
         ] {
             let mut v = m.clone();
@@ -572,7 +558,7 @@ mod tests {
 
     #[test]
     fn invalid_models_never_replace_an_installed_scene() {
-        let mut files = example("bird").unwrap();
+        let mut files = example();
         files.remove("character.glb");
         assert!(validate(&files).err().unwrap().contains("缺少模型"));
         files.insert("character.glb".into(), b"invalid".to_vec());
