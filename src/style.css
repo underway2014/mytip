@@ -137,6 +137,11 @@ html:has(.sheet.compact) { background: transparent; }
   flex-direction: column;
   user-select: none;
 }
+.card:not([inert]) {
+  app-region: drag;
+  cursor: grab;
+}
+.card button { app-region: no-drag; }
 .cardhead, .date-meta, .agenda, .agenda-head, .no-upcoming, .card-footer button,
 .bar,
 .listhead,
@@ -147,8 +152,7 @@ html:has(.sheet.compact) { background: transparent; }
   align-items: center;
 }
 .cardhead { gap: 3px; height: 33px; }
-.date-meta { gap: 7px; height: 18px; cursor: grab; touch-action: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.date-meta:active { cursor: grabbing; }
+.date-meta { gap: 7px; height: 18px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .lunar-label::before { content: "·"; margin-right: 7px; }
 .solar-term { color: var(--amber); }
 .weekday,
@@ -184,6 +188,7 @@ html:has(.sheet.compact) { background: transparent; }
 }
 .bigdate {
   display: flex;
+  touch-action: none;
   align-items: baseline;
   margin-right: auto;
   padding: 0;

@@ -285,16 +285,23 @@ async function hideToTray() {
 function pageVisibility() {
   setVisible(!document.hidden);
 }
-let dragOrigin: { x: number; y: number } | null = null;
-function drag(e: PointerEvent) {
-  if (!dragOrigin || !(e.buttons & 1)) return;
-  if (Math.hypot(e.screenX - dragOrigin.x, e.screenY - dragOrigin.y) < 4)
-    return;
-  dragOrigin = null;
-  if (isTauri())
-    void getCurrentWindow()
-      .startDragging()
-      .catch((e) => (failure.value = String(e)));
+let datePress: { id: number; x: number; y: number } | null = null;
+let dateDragged = false;
+function pressDate(e: PointerEvent) {
+  if (!e.isPrimary || !isTauri()) return;
+  dateDragged = false;
+  datePress = { id: e.pointerId, x: e.screenX, y: e.screenY };
+  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+}
+function dragDate(e: PointerEvent) {
+  if (datePress?.id !== e.pointerId || !(e.buttons & 1)) return;
+  if (Math.hypot(e.screenX - datePress.x, e.screenY - datePress.y) < 5) return;
+  datePress = null;
+  dateDragged = true;
+  void getCurrentWindow().startDragging().catch(e => { failure.value = String(e); });
+}
+function clickDate(e: MouseEvent) {
+  if (!dateDragged || e.detail === 0) openCalendar();
 }
 onMounted(async () => {
   document.addEventListener("keydown", key);
@@ -383,19 +390,19 @@ onUnmounted(() => {
 </script>
 <template>
   <main :class="['sheet', displayed === 'card' ? 'compact' : 'expanded', { translucent: transparency > 0 }]" :style="{ '--paper-opacity': (100 - transparency) + '%', '--card-clear': transparency / 100 }">
-    <section v-if="displayed === 'card'" class="card" :class="{ roomy: upcoming.length > 1 }" :inert="previewCard">
+    <section v-if="displayed === 'card'" class="card" :class="{ roomy: upcoming.length > 1 }" :inert="previewCard" :data-tauri-drag-region="previewCard ? undefined : 'deep'">
       <div class="date-block">
         <header class="cardhead">
-          <button id="date" class="bigdate" :aria-label="day.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'}) + '，打开月历'" @click="openCalendar">
+          <button id="date" class="bigdate" :aria-label="day.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'}) + '，打开月历'"
+            title="点击打开月历，拖动移动卡片" @pointerdown.left="pressDate" @pointermove="dragDate"
+            @lostpointercapture="datePress = null" @click="clickDate">
             <span>{{ day.getMonth() + 1 }}</span><span class="date-unit">月</span>
             <span>{{ day.getDate() }}</span><span class="date-unit">日</span>
           </button>
           <button class="quick icon" id="quick-add" aria-label="添加提醒" @click="add()">＋</button>
           <button id="hide-to-tray" class="quick icon" aria-label="收起到托盘" title="收起到托盘" @click="hideToTray">×</button>
         </header>
-        <div class="drag date-meta"
-          @pointerdown.left="dragOrigin = { x: $event.screenX, y: $event.screenY }"
-          @pointermove="drag" @pointerup="dragOrigin = null" @pointercancel="dragOrigin = null">
+        <div class="date-meta">
           <span class="weekday">{{ day.toLocaleDateString('zh-CN', { weekday: 'long' }) }}</span>
           <span v-if="lunar[0]" class="lunar-label">{{ lunar[0] }}</span>
           <span v-if="lunar[1]" class="solar-term">{{ lunar[1] }}</span>
