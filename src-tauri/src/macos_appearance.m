@@ -4,6 +4,8 @@
 
 static BOOL systemIsDark(void) {
     // Light normally has no AppleInterfaceStyle value in the global preferences domain.
+    // An external writer may delete the key while this process still has a cached Dark value.
+    CFPreferencesSynchronize(kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost);
     id style = CFBridgingRelease(CFPreferencesCopyValue(CFSTR("AppleInterfaceStyle"),
         kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost));
     return [style isEqual:@"Dark"];

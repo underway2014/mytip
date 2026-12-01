@@ -26,6 +26,8 @@ static void expectPalette(WKWebView *view, BOOL dark) {
             [view evaluateJavaScript:@"document.getElementById('dark-palette').media + ':' + "
                 @"getComputedStyle(document.documentElement).getPropertyValue('--paper').trim()"
                 completionHandler:^(id value, NSError *error) {
+                    if (![actual isEqual:value]) NSLog(@"Rendered %@, expected %@", value, expected);
+                    if (error) NSLog(@"JavaScript evaluation failed: %@", error);
                     actual = value;
                     pending = NO;
                 }];
