@@ -17,14 +17,14 @@ import {
   type Reminder,
   type View,
 } from "./model";
-import { watchSettings } from "./settings";
+import { defaultTransparency, watchSettings } from "./settings";
 import { almanac } from "./almanac";
 import TodayView from "./TodayView.vue";
 import CalendarView from "./CalendarView.vue";
 import EditorView from "./EditorView.vue";
 import OverdueView from "./OverdueView.vue";
 
-const transparency = ref(0);
+const transparency = ref(defaultTransparency);
 const cardRows = ref(2);
 const showLunar = ref(true);
 const defaults = ref({ centered: true, manual: true });

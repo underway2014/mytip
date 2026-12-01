@@ -1,5 +1,5 @@
 {
   "identifier": "settings-window",
   "windows": ["settings"],
-  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-close"]
+  "permissions": ["core:app:allow-version", "core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-close"]
 }

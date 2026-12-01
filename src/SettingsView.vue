@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import SceneSettings from "./scenes/SceneSettings.vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
-import { readSettings, watchSettings, type Settings } from "./settings";
+import { defaultTransparency, readSettings, watchSettings, type Settings } from "./settings";
 
 const settings = ref<Settings>();
-const transparency = ref(0);
+const appVersion = ref("");
+const transparency = ref(defaultTransparency);
 const failure = ref("");
 const saving = ref(false);
 let stop: UnlistenFn | undefined;
@@ -18,6 +20,10 @@ function sync(value: Settings) {
 }
 onMounted(async () => {
   try { stop = await watchSettings(sync); } catch (e) { failure.value = String(e); }
+});
+onMounted(async () => {
+  try { appVersion.value = await getVersion(); }
+  catch { appVersion.value = "无法读取"; }
 });
 onUnmounted(() => stop?.());
 
@@ -61,7 +67,7 @@ async function backup(importing: boolean) {
         </div>
         <input id="transparency" type="range" min="0" max="100" step="1" :value="transparency"
           :aria-valuetext="transparency + '%'" @input="preview" @change="setTransparency(($event.target as HTMLInputElement).valueAsNumber)" />
-        <div class="scale"><span>实色</span><button :disabled="saving || transparency === 0" @click="setTransparency(0)">恢复默认</button><span>全透明</span></div>
+        <div class="scale"><span>实色</span><button :disabled="saving || transparency === defaultTransparency" @click="setTransparency(defaultTransparency)">恢复默认</button><span>全透明</span></div>
       </section>
       <section>
         <h2>桌角卡片</h2>
@@ -96,13 +102,14 @@ async function backup(importing: boolean) {
         <div class="actions"><button class="secondary" @click="backup(false)">导出全部数据…</button><button class="secondary" @click="backup(true)">导入备份…</button></div>
       </section>
     </template>
+    <footer v-if="appVersion">当前版本　{{ appVersion }}</footer>
   </main>
 </template>
 <style scoped>
 .settings { margin: 0 auto; padding: 18px 24px 24px; max-width: 540px; }
 h1 { font-size: 24px; }
 section { padding: 14px 0; border-bottom: 1px solid var(--line); }
-section:last-child { border: 0; padding-bottom: 0; }
+footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
 h2 { font-size: 15px; color: var(--amber); margin: 0 0 7px; }
 .row, .scale { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .row { min-height: 34px; font-size: 14px; }

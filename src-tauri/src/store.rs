@@ -198,6 +198,7 @@ impl Store {
             CREATE INDEX pending_order ON reminders(due,id) WHERE done IS NULL;
             CREATE INDEX alarm_order ON reminders(due) WHERE done IS NULL AND notified IS NULL;
             CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            INSERT INTO preferences VALUES ('pinned','true'), ('transparency','20');
             PRAGMA user_version=1;",
             )
             .map_err(error)?;

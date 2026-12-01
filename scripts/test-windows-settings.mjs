@@ -91,6 +91,10 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
   }
   try {
     await check(() => settings("!!document.querySelector('#transparency')"), "设置已载入");
+    assert.equal((await value()).transparency, 20, "全新配置默认透明度");
+    const version = await settings(invoke("plugin:app|version"));
+    assert.match(version, /^\d+\.\d+\.\d+$/);
+    await check(() => settings(`document.querySelector('.settings footer')?.textContent.trim() === ${JSON.stringify("当前版本　" + version)}`), "设置显示当前安装版本 " + version);
     await evaluate(invoke("open_settings"));
     assert.equal((await targets()).filter(selected).length, 1);
     await check(() => evaluate("!!document.querySelector('.card') && innerWidth === 240"), "月历切换为实物预览");
@@ -125,7 +129,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
     await settings("document.querySelector('#transparency').dispatchEvent(new Event('change'))");
     await check(async () => (await value()).transparency === 100, "保存透明度");
     await settings("document.querySelector('.scale button').click()");
-    await check(async () => (await value()).transparency === 0, "恢复实色");
+    await check(async () => (await value()).transparency === 20, "恢复默认透明度 20%");
     await slider(50);
     await settings("document.querySelector('#transparency').dispatchEvent(new Event('change'))");
     await check(async () => (await value()).transparency === 50, "保存 50%");
@@ -138,11 +142,13 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
       await settings("window.__TAURI_INTERNALS__.invoke('write_setting',{setting:{key:'autostart',value:" + originalStartup + "}})");
     }
     const pin = "document.querySelector('#pinned')";
+    assert.equal((await value()).pinned, true, "全新配置默认置顶");
+    await settings(pin + ".click()");
+    await check(async () => !(await value()).pinned, "置顶已关闭");
+    if (restarting) assert.equal(send("TrayPinned").trim(), "False");
     await settings(pin + ".click()");
     await check(async () => (await value()).pinned, "置顶已开启");
     if (restarting) assert.equal(send("TrayPinned").trim(), "True");
-    await settings(pin + ".click()");
-    await check(async () => !(await value()).pinned, "置顶已关闭");
     await pick("#default-dwell", "false");
     await check(async () => !(await value()).defaultManual, "自动收起默认值");
     await pick("#default-delivery", "false");
@@ -171,7 +177,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
         assert.equal(records[0].preferences.defaultCentered, "false");
         assert.ok(!("autostart" in records[0].preferences));
       }
-      for (const [key, val] of [["defaultCentered",true],["defaultManual",true],["transparency",restarting ? 50 : 0]]) {
+      for (const [key, val] of [["defaultCentered",true],["defaultManual",true],["transparency",restarting ? 50 : 20]]) {
         await evaluate("window.__TAURI_INTERNALS__.invoke('write_setting',{setting:" + JSON.stringify({key,value:val}) + "})", second);
       }
       await evaluate("setTimeout(() => window.__TAURI_INTERNALS__.invoke('plugin:window|close'), 50); true", second);

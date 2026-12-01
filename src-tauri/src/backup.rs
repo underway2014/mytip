@@ -267,6 +267,8 @@ pub fn preview(path: &Path) -> Result<Preview> {
     let directory = tempfile::tempdir().map_err(error)?;
     let mut staged = Store::open(&directory.path().join("preview.sqlite3"))?;
     let tx = staged.0.transaction().map_err(error)?;
+    // Older backups may omit settings that used the old installation defaults.
+    tx.execute("DELETE FROM preferences", []).map_err(error)?;
     let mut decoder = serde_json::Deserializer::from_reader(BufReader::new(file));
     let header = decoder.deserialize_seq(ImportRows(&tx)).map_err(error)?;
     decoder.end().map_err(error)?;
@@ -394,6 +396,10 @@ mod tests {
         let original = json(&copied);
         let db = b.path().join("calendar.sqlite3");
         let mut dest = Store::open(&db).unwrap();
+        assert_eq!(dest.pref("pinned").unwrap().as_deref(), Some("true"));
+        assert_eq!(dest.pref("transparency").unwrap().as_deref(), Some("20"));
+        // Simulate an older installation that never customized its defaults.
+        dest.0.execute("DELETE FROM preferences", []).unwrap();
         dest.change(
             crate::store::Change::Create {
                 id: "only-b".into(),
