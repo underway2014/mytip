@@ -73,9 +73,10 @@ export async function exerciseSeries() {
       await until(() => byText(".more button", "从本次起修改"));
       byText(".more button", "从本次起修改").click();
       await until(() => document.activeElement?.id === "due");
-      const field = el("#due");
-      field.value = field.value.split("T")[0] + "T16:00";
-      field.dispatchEvent(new Event("input"));
+      el("#due-hour").value = "16";
+      el("#due-hour").dispatchEvent(new Event("input"));
+      el("#due-minute").value = "0";
+      el("#due-minute").dispatchEvent(new Event("input"));
       await until(() => !el('button[type="submit"]').disabled);
       el('button[type="submit"]').click();
       await until(() => !el("#due") && el(".calendar"));

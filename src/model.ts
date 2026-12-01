@@ -59,6 +59,12 @@ export const midnight = (d: Date) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const daysAfter = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+// Six Monday-first weeks, plus the exclusive end used by reminder counts.
+export function monthBoundaries(day: Date) {
+  const first = new Date(day.getFullYear(), day.getMonth(), 1);
+  const start = daysAfter(first, -((first.getDay() + 6) % 7));
+  return Array.from({ length: 43 }, (_, i) => +daysAfter(start, i));
+}
 export const weekdays = [
   "周日",
   "周一",
@@ -85,4 +91,7 @@ export function relative(due: number, now: number) {
 export function localInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+export function padTimePart(value: string) {
+  return /^\d$/.test(value) ? "0" + value : value;
 }

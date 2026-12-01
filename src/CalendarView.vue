@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
-import { daysAfter, db, midnight, shortDate, type Reminder } from "./model";
+import { daysAfter, db, midnight, monthBoundaries, shortDate, type Reminder } from "./model";
 import { almanac } from "./almanac";
 import ItemList from "./ItemList.vue";
 const props = defineProps<{
@@ -17,14 +17,7 @@ const emit = defineEmits<{
 }>();
 const day = computed(() => new Date(props.selected));
 const lunar = computed(() => almanac(day.value));
-const first = computed(
-  () => +new Date(day.value.getFullYear(), day.value.getMonth(), 1),
-);
-const grid = computed(() => {
-  const month = new Date(first.value);
-  const start = daysAfter(month, -((month.getDay() + 6) % 7));
-  return Array.from({ length: 43 }, (_, i) => +daysAfter(start, i));
-});
+const grid = computed(() => monthBoundaries(day.value));
 const cells = computed(() =>
   grid.value.slice(0, 42).map((time) => {
     const date = new Date(time);

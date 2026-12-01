@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from "vue";
-import { db, localInput, midnight, repeatChoice, repeatLabels, type Reminder, type RepeatChoice } from "./model";
+import { db, localInput, midnight, padTimePart, repeatChoice, repeatLabels, type Reminder, type RepeatChoice } from "./model";
+import ReminderDateTime from "./ReminderDateTime.vue";
 const props = defineProps<{ item: Reminder | null; day: number; series: boolean; defaults: { centered: boolean; manual: boolean } }>();
 const emit = defineEmits<{ back: []; saved: [] }>();
 const day = new Date(props.day);
@@ -14,10 +15,15 @@ const initialDate = localInput(
       ? day
       : new Date(Date.now() + 600000),
 );
+const [initialDay, initialTime] = initialDate.split("T");
+const [initialHour, initialMinute] = initialTime.split(":");
 const id = props.item?.id ?? crypto.randomUUID();
 const title = ref(props.item?.title ?? ""),
   mode = ref(initialMode),
-  date = ref(initialDate);
+  date = ref(initialDay),
+  hour = ref(initialHour),
+  minute = ref(initialMinute);
+const localDateTime = computed(() => date.value + "T" + padTimePart(hour.value) + ":" + padTimePart(minute.value));
 const initialManual = props.item ? (!props.item.centered || props.item.manual) : props.defaults.manual;
 const initialCentered = props.item?.centered ?? props.defaults.centered;
 const manual = ref(initialManual);
@@ -27,7 +33,7 @@ const error = ref(""),
   saving = ref(false),
   discard = ref(false),
   input = ref<HTMLInputElement>(),
-  dueInput = ref<HTMLInputElement>();
+  dueInput = ref<InstanceType<typeof ReminderDateTime>>();
 const dirty = computed(
   () =>
     title.value !== (props.item?.title ?? "") ||
@@ -35,7 +41,7 @@ const dirty = computed(
     repeat.value !== repeatChoice(props.item) ||
     centered.value !== initialCentered ||
     (centered.value && manual.value !== initialManual) ||
-    date.value !== initialDate,
+    localDateTime.value !== initialDate,
 );
 function focusField() { (props.series ? dueInput.value : input.value)?.focus(); }
 onMounted(focusField);
@@ -69,14 +75,30 @@ async function save() {
   const clean = title.value.trim();
   const due =
     mode.value === "custom"
-      ? props.item && date.value === initialDate
+      ? props.item && localDateTime.value === initialDate
         ? props.item.due
-        : new Date(date.value).getTime()
+        : new Date(localDateTime.value).getTime()
       : Date.now() + Number(mode.value) * 60000;
   if (!clean || Array.from(clean).length > 120) {
     error.value = clean ? "提醒内容最多 120 个字符" : "请输入提醒内容";
     input.value?.focus();
     return;
+  }
+  if (mode.value === "custom") {
+    if (!/^\d{1,2}$/.test(hour.value) || Number(hour.value) > 23) {
+      error.value = "小时请输入 0–23 的整数";
+      document.getElementById("due-hour")?.focus();
+      return;
+    }
+    if (!/^\d{1,2}$/.test(minute.value) || Number(minute.value) > 59) {
+      error.value = "分钟请输入 0–59 的整数";
+      document.getElementById("due-minute")?.focus();
+      return;
+    }
+    if (localInput(new Date(due)) !== localDateTime.value) {
+      error.value = "请输入有效的本地日期和时间";
+      return;
+    }
   }
   if (!Number.isFinite(due) || due <= Date.now()) {
     error.value = "请选择未来的时间";
@@ -162,15 +184,7 @@ async function save() {
           {{ label }}
         </button>
       </div>
-      <label v-if="mode === 'custom'" for="due">日期和时间</label>
-      <input
-        v-if="mode === 'custom'"
-        id="due"
-        ref="dueInput"
-        v-model="date"
-        type="datetime-local"
-        required
-      />
+      <ReminderDateTime v-if="mode === 'custom'" ref="dueInput" v-model:day="date" v-model:hour="hour" v-model:minute="minute" />
       <div v-if="!item" class="repeat-field">
         <label for="repeat">重复</label>
         <select id="repeat" v-model="repeat">
