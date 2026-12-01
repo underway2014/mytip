@@ -1,0 +1,15 @@
+html:root {
+  color-scheme: dark;
+  --paper: #24231f;
+  --ink: #f2eee4;
+  --muted: #c2bcaf;
+  --line: #48453c;
+  --edge: #91897a;
+  --amber: #f3c474;
+  --wash: #433522;
+  --late: #ffa99a;
+  --focus: #95cfff;
+  --hover: #34322c;
+  --on-ink: #24231f;
+}
+html .compact.translucent { --glyph-stroke: 2px; }

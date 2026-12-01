@@ -20,22 +20,6 @@
   background: var(--paper);
   font-variant-numeric: tabular-nums;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #24231f;
-    --ink: #f2eee4;
-    --muted: #c2bcaf;
-    --line: #48453c;
-    --edge: #91897a;
-    --amber: #f3c474;
-    --wash: #433522;
-    --late: #ffa99a;
-    --focus: #95cfff;
-    --hover: #34322c;
-    --on-ink: #24231f;
-  }
-}
 .lunar {
   color: var(--muted);
   font-size: 12px;
@@ -105,9 +89,6 @@ html:has(.sheet.compact) { background: transparent; }
   --glyph-edge: color-mix(in srgb, var(--paper) calc(100% - var(--paper-opacity)), transparent);
   --fine-rule: color-mix(in srgb, var(--line) calc(100% - 65% * var(--card-clear)), transparent);
   border-color: var(--fine-rule);
-}
-@media (prefers-color-scheme: dark) {
-  .compact.translucent { --glyph-stroke: 2px; }
 }
 .compact.translucent .card,
 .compact.translucent .card button {
