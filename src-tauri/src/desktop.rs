@@ -6,18 +6,21 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-pub fn sync_macos_palette(webview: &tauri::Webview, theme: tauri::Theme) {
-    let media = match theme {
-        tauri::Theme::Dark => "all",
-        tauri::Theme::Light => "not all",
-        _ => "(prefers-color-scheme: dark)",
-    };
-    // The early native event can arrive before the document. Page load applies it again.
-    let _ = webview.eval(format!(
-        "document.getElementById('dark-palette')?.setAttribute('media', '{media}')"
-    ));
+#[cfg(target_os = "macos")]
+pub fn follow_macos_appearance(webview: &tauri::Webview) {
+    extern "C" {
+        fn mytip_follow_appearance(view: *mut std::ffi::c_void, opaque_card: bool);
+    }
+    let card = webview.label() == "welcome" || webview.label().starts_with("center-");
+    if let Err(error) = webview.with_webview(move |native| {
+        // Tauri supplies a live WKWebView on the main thread. The observer keeps a weak reference.
+        unsafe { mytip_follow_appearance(native.inner(), card) };
+    }) {
+        eprintln!("无法同步 macOS 外观: {error}");
+    }
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn update_background(window: &WebviewWindow, theme: tauri::Theme) {
     use tauri::window::Color;
     let color = match theme {

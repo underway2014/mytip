@@ -1,0 +1,39 @@
+name: macOS appearance test build
+on:
+  push:
+    branches: ['test/macos-appearance-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Check startup and live switches on macOS
+        shell: bash
+        run: |
+          if ! bash scripts/test-macos-appearance.sh > "$RUNNER_TEMP/appearance.log" 2>&1; then
+            cat "$RUNNER_TEMP/appearance.log"
+            tail -n 8 "$RUNNER_TEMP/appearance.log" | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/appearance.log" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build universal macOS test installer
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm run tauri -- build --ci --target universal-apple-darwin --config '{"version":"0.8.10-beta.1"}' -- --locked
+          shasum -a 256 src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyTip-macOS-appearance-test
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 7

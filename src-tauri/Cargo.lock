@@ -2344,6 +2344,7 @@ name = "mytip"
 version = "0.8.9"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "chrono",
  "imagesize",
  "open",

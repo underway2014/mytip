@@ -197,17 +197,12 @@ fn main() {
         }));
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
-    let builder = if cfg!(target_os = "macos") {
-        builder.on_page_load(|webview, page| {
-            if matches!(page.event(), tauri::webview::PageLoadEvent::Finished) {
-                if let Ok(theme) = webview.window().theme() {
-                    desktop::sync_macos_palette(webview, theme);
-                }
-            }
-        })
-    } else {
-        builder
-    };
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_page_load(|webview, page| {
+        if matches!(page.event(), tauri::webview::PageLoadEvent::Finished) {
+            desktop::follow_macos_appearance(webview);
+        }
+    });
     builder
         .manage(updates::UpdatePolicy::default())
         .manage(settings::Opening(Mutex::new(())))
@@ -277,16 +272,6 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if cfg!(target_os = "macos") {
-                if let tauri::WindowEvent::ThemeChanged(theme) = event {
-                    if let Some(view) = window.get_webview_window(window.label()) {
-                        desktop::sync_macos_palette(view.as_ref(), *theme);
-                        if window.label() == "welcome" || window.label().starts_with("center-") {
-                            desktop::update_background(&view, *theme);
-                        }
-                    }
-                }
-            }
             if let Some(id) = window.label().strip_prefix("center-") {
                 if matches!(event, tauri::WindowEvent::Destroyed) {
                     stage::retire(window.app_handle(), id);
