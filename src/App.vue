@@ -399,7 +399,7 @@ onUnmounted(() => {
             <span>{{ day.getMonth() + 1 }}</span><span class="date-unit">月</span>
             <span>{{ day.getDate() }}</span><span class="date-unit">日</span>
           </button>
-          <button class="quick icon" id="quick-add" aria-label="添加提醒" @click="add()">＋</button>
+          <button class="quick icon" id="quick-add" aria-label="添加提醒" title="添加提醒" @click="add()">＋</button>
           <button id="hide-to-tray" class="quick icon" aria-label="收起到托盘" title="收起到托盘" @click="hideToTray">×</button>
         </header>
         <div class="date-meta">
@@ -418,7 +418,7 @@ onUnmounted(() => {
             <small>{{ when(item.due) }}<span v-if="repeatTag(item)" class="repeat-tag"> · {{ repeatTag(item) }}</span></small>
           </span>
         </button>
-        <div v-if="!upcoming.length" class="no-upcoming"><span>暂无后续安排</span><button @click="add()">＋ 添加提醒</button></div>
+        <div v-if="!upcoming.length" class="no-upcoming"><span>暂无后续安排</span><button title="添加提醒" @click="add()">＋ 添加提醒</button></div>
       </div>
       <footer class="card-footer">
         <button v-if="summary.today.total" id="today-link" @click="go('today', 'today-back')">查看今日全部 {{ summary.today.total }} 条 <span aria-hidden="true">›</span></button>

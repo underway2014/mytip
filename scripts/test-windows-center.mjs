@@ -13,8 +13,10 @@ export async function exerciseCenter({ port, mainId, child, dbPath, evaluate, re
     for (const action of ["snooze", "complete", "overlap", "timeout", "hover", "dismiss", "group"]) {
       const ids = action === "group" ? ["center-g1", "center-g2"] : ["center-" + action];
       const due = Date.now() + 900;
+      const title = action === "complete" ? "起来走走，喝杯水" : ids[0];
       for (const id of ids) {
-        const change = { kind:"create", id, title:id, due };
+        const change = { kind:"create", id, title:ids.length === 1 ? title : id, due };
+        if (action === "complete") change.repeatDays = 1;
         if (action === "timeout" || action === "hover") change.manual = false;
         await evaluate("window.__TAURI_INTERNALS__.invoke('change',{action:" + JSON.stringify(change) + "})");
       }
@@ -26,7 +28,13 @@ export async function exerciseCenter({ port, mainId, child, dbPath, evaluate, re
       try {
         await waitFor(() => run("!!document.querySelector('.center-notice.visible')"), "中央提醒内容", child);
         assert.equal(await run("document.querySelector('h1').textContent"),
-          ids.length === 1 ? ids[0] : "有 2 条提醒到时间了");
+          ids.length === 1 ? title : "2 条提醒到时间了");
+        assert.match(await run("document.querySelector('header time').textContent"), /^\d{2}:\d{2}$/);
+        assert.equal(await run("!!document.querySelector('.countdown')"), ["timeout", "hover"].includes(action));
+        if (action === "complete") {
+          assert.equal(await run("document.querySelector('header .cycle').textContent"), "· 每天");
+          assert.equal(await run("document.querySelector('.primary').textContent"), "完成本次");
+        }
         if (action === "snooze") {
           const geometry = execFileSync("powershell.exe", ["-NoProfile","-ExecutionPolicy","Bypass","-File",
             fileURLToPath(new URL("./test-center-window.ps1",import.meta.url)),"-TargetProcessId",String(child.pid)],
@@ -61,6 +69,8 @@ export async function exerciseCenter({ port, mainId, child, dbPath, evaluate, re
           await request("Emulation.setFocusEmulationEnabled", {enabled:true}, socket);
           await run("document.querySelector('.primary').focus()");
           assert.ok(await run("document.querySelector('.center-notice').matches(':focus-within')"));
+          const countdownState = () => run("document.querySelector('.countdown span').getAnimations()[0].playState");
+          await waitFor(async () => await countdownState() === "paused", "倒计时线随焦点暂停", child);
           await new Promise(resolve => setTimeout(resolve, 6300));
           assert.ok(await run("!!document.querySelector('.center-notice.visible')"));
           await run("document.activeElement.blur()");
@@ -69,6 +79,7 @@ export async function exerciseCenter({ port, mainId, child, dbPath, evaluate, re
           const y = await run("document.querySelector('.center-notice').style.height='calc(100dvh - 8px)'; innerHeight - 2");
           await request("Input.dispatchMouseEvent", {type:"mouseMoved",x:50,y:40}, socket);
           await request("Input.dispatchMouseEvent", {type:"mouseMoved",x:50,y}, socket);
+          await waitFor(async () => await countdownState() === "running", "倒计时线恢复", child);
         } else {
           const selector = action === "snooze" ? ".secondary" : action === "dismiss" ? "[aria-label=收起本次提醒]" : ".primary";
           await run("document.querySelector('" + selector + "').click()");

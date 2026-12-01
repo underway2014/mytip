@@ -14,7 +14,7 @@ watch(() => props.day, () => { completed.value = false; });
     <header class="bar">
       <button id="today-back" class="icon" aria-label="收起今日提醒" @click="emit('back')">‹</button>
       <h1>今日提醒</h1>
-      <button class="icon" aria-label="今天添加提醒" @click="emit('add')">＋</button>
+      <button class="icon" aria-label="今天添加提醒" title="为今天添加提醒" @click="emit('add')">＋</button>
     </header>
     <p class="today-date">{{ shortDate(new Date(day)) }} · {{ new Date(day).toLocaleDateString("zh-CN", { weekday: "long" }) }}</p>
     <h2>接下来</h2>

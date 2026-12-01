@@ -152,6 +152,7 @@ async function arrow(e: KeyboardEvent, t: number) {
         id="day-add"
         class="icon"
         aria-label="当天添加提醒"
+        title="为选中日期添加提醒"
         @click="emit('add')"
       >
         ＋
