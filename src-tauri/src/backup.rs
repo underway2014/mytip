@@ -145,7 +145,7 @@ impl Record {
 
 fn preferences(conn: &Connection) -> Result<BTreeMap<String, String>> {
     let mut stmt = conn
-        .prepare("SELECT key,value FROM preferences")
+        .prepare("SELECT key,value FROM preferences WHERE key != 'welcomePending'")
         .map_err(error)?;
     let values = stmt
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))

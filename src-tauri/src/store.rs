@@ -198,7 +198,7 @@ impl Store {
             CREATE INDEX pending_order ON reminders(due,id) WHERE done IS NULL;
             CREATE INDEX alarm_order ON reminders(due) WHERE done IS NULL AND notified IS NULL;
             CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            INSERT INTO preferences VALUES ('pinned','true'), ('transparency','20');
+            INSERT INTO preferences VALUES ('pinned','true'), ('transparency','20'), ('welcomePending','true');
             PRAGMA user_version=1;",
             )
             .map_err(error)?;
@@ -688,6 +688,12 @@ impl Store {
     pub fn popup_pending(&self, id: &str, notified: i64) -> Result<bool> {
         self.0.query_row("SELECT EXISTS(SELECT 1 FROM reminders WHERE id=?1 AND notified=?2 AND done IS NULL AND centered=1)",
           params![id,notified], |r|r.get(0)).map_err(error)
+    }
+    pub fn clear_welcome(&self) -> Result<()> {
+        self.0
+            .execute("DELETE FROM preferences WHERE key='welcomePending'", [])
+            .map_err(error)?;
+        Ok(())
     }
     pub fn pref(&self, key: &str) -> Result<Option<String>> {
         self.0

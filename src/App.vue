@@ -143,6 +143,14 @@ function tick() {
   }
   minuteTimer = window.setTimeout(tick, delay + 3);
 }
+let checkingWelcome = false;
+async function openWelcome() {
+  if (checkingWelcome) return;
+  checkingWelcome = true;
+  try { await invoke("open_welcome"); }
+  catch (e) { failure.value = String(e); }
+  finally { checkingWelcome = false; }
+}
 function setVisible(value: boolean) {
   if (visible === value) return;
   visible = value;
@@ -335,7 +343,10 @@ onMounted(async () => {
       }),
     );
     unlisten.push(
-      await listen<boolean>("calendar-visible", (e) => setVisible(e.payload)),
+      await listen<boolean>("calendar-visible", ({ payload }) => {
+        setVisible(payload);
+        if (payload) void openWelcome();
+      }),
     );
     unlisten.push(
       await listen("clock-changed", () => {

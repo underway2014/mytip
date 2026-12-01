@@ -88,30 +88,8 @@ onUnmounted(() => { pause(); unlisten?.(); });
     </div>
   </section>
 </template>
+<style scoped src="./center-card.css"></style>
 <style scoped>
-.center-notice {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding: 16px 21px 20px;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--paper);
-  opacity: 0;
-  transform: translateY(4px);
-  transition: opacity 140ms ease-in, transform 140ms ease-in;
-}
-.center-notice.visible {
-  opacity: 1;
-  transform: none;
-  animation: center-arrive 180ms ease-out;
-}
-@keyframes center-arrive {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
 header { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
 time { color: var(--amber); font-size: 15px; font-weight: 600; }
 .clock-face {
@@ -132,24 +110,6 @@ time { color: var(--amber); font-size: 15px; font-weight: 600; }
   border-bottom: 1.5px solid var(--amber);
 }
 .extra { margin-left: auto; font-size: 12px; }
-.icon { width: 28px; height: 28px; }
-h1 {
-  margin: auto 0;
-  padding: 0;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-.actions { margin: 0; gap: 10px; }
-.actions button { padding-inline: 18px; border-radius: 8px; }
-.primary { min-width: 80px; font-weight: 600; }
-.secondary { border-color: color-mix(in srgb, var(--edge) 45%, var(--paper)); }
 .countdown {
   position: absolute;
   inset: auto 13px 0;
@@ -166,7 +126,6 @@ h1 {
 }
 @keyframes countdown { to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .center-notice, .center-notice.visible { animation: none; transition: none; transform: none; }
   .countdown span { animation-timing-function: steps(6, end); }
 }
 </style>

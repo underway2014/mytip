@@ -62,8 +62,21 @@ pub fn sync(app: &AppHandle) -> Result<()> {
 }
 fn present(app: &AppHandle, label: &str, page: &CenterPage) -> Result<()> {
     let data = serde_json::to_string(page).map_err(error)?;
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?center".into()))
-        .title("桌角日历提醒")
+    card_window(app, label, "index.html?center", "桌角日历提醒")
+        .initialization_script(format!("window.__MYTIP_CENTER__={data};"))
+        .build()
+        .map_err(error)?;
+    Ok(())
+}
+
+fn card_window<'a>(
+    app: &'a AppHandle,
+    label: &str,
+    url: &str,
+    title: &str,
+) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
+        .title(title)
         .inner_size(340., 202.)
         .decorations(false)
         .resizable(false)
@@ -71,10 +84,35 @@ fn present(app: &AppHandle, label: &str, page: &CenterPage) -> Result<()> {
         .always_on_top(true)
         .visible(false)
         .focused(false)
-        .initialization_script(format!("window.__MYTIP_CENTER__={data};"))
-        .build()
-        .map_err(error)?;
+}
+
+#[tauri::command]
+pub async fn open_welcome(window: WebviewWindow) -> Result<()> {
+    let app = window.app_handle();
+    if window.label() != "main" || !window.is_visible().map_err(error)? {
+        return Ok(());
+    }
+    if app.get_webview_window("welcome").is_none()
+        && app.state::<Core>().db()?.pref("welcomePending")?.is_some()
+    {
+        card_window(app, "welcome", "index.html?welcome", "欢迎使用桌角日历")
+            .build()
+            .map_err(error)?;
+    }
     Ok(())
+}
+
+#[tauri::command]
+pub async fn finish_welcome(window: WebviewWindow, add: bool) -> Result<()> {
+    if window.label() != "welcome" {
+        return Err("无效的欢迎窗口".into());
+    }
+    if add {
+        let app = window.app_handle();
+        desktop::show(app);
+        app.emit_to("main", "open-editor", ()).map_err(error)?;
+    }
+    window.destroy().map_err(error)
 }
 fn window_batch(window: &WebviewWindow) -> Result<i64> {
     window
@@ -85,6 +123,21 @@ fn window_batch(window: &WebviewWindow) -> Result<i64> {
 }
 #[tauri::command]
 pub async fn center_ready(window: WebviewWindow) -> Result<()> {
+    if window.label() == "welcome" {
+        let main = window.get_webview_window("main").ok_or("窗口未就绪")?;
+        if !main.is_visible().map_err(error)? {
+            return window.destroy().map_err(error);
+        }
+        if let Err(e) = reveal(&window) {
+            window.destroy().map_err(error)?;
+            return Err(e);
+        }
+        window.state::<Core>().db()?.clear_welcome()?;
+        if main.is_focused().map_err(error)? {
+            window.set_focus().map_err(error)?;
+        }
+        return Ok(());
+    }
     let batch = window_batch(&window)?;
     let app = window.app_handle();
     let core = app.state::<Core>();

@@ -217,12 +217,13 @@ async function main() {
         const db = new DatabaseSync(dbPath, { readOnly: true });
         try {
           db.exec("PRAGMA busy_timeout=1000");
-          return db.prepare("PRAGMA user_version").get().user_version === 7;
+          return db.prepare("PRAGMA user_version").get().user_version === 7 &&
+            !db.prepare("SELECT 1 FROM preferences WHERE key='welcomePending'").get();
         } finally {
           db.close();
         }
       },
-      "数据库迁移",
+      "首次启动并显示欢迎提示",
       child,
     );
     await stop();

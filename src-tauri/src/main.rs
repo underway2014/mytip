@@ -228,6 +228,8 @@ fn main() {
             updates::check_update,
             updates::open_update_download,
             desktop::layout,
+            center::open_welcome,
+            center::finish_welcome,
             center::center_ready,
             center::center_action,
             ready
@@ -236,6 +238,14 @@ fn main() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let mut db = Store::open(&dir.join("calendar.sqlite3"))?;
+            #[cfg(windows)]
+            {
+                let marker = dir.join("upgraded-before-launch");
+                if marker.try_exists()? {
+                    db.clear_welcome()?;
+                    let _ = std::fs::remove_file(marker);
+                }
+            }
             db.rebase_series()?;
             db.recover_due(now())?; // Previously missed reminders are presented on the card at startup.
             let (signal, rx) = sync_channel(1);
@@ -261,7 +271,7 @@ fn main() {
                     stage::retire(window.app_handle(), id);
                 }
             }
-            if window.label().starts_with("stage-") {
+            if window.label().starts_with("stage-") || window.label() == "welcome" {
                 return;
             }
             if window.label() == "settings" {

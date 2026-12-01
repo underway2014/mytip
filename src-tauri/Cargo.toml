@@ -1,6 +1,6 @@
 [package]
 name = "mytip"
-version = "0.8.6"
+version = "0.8.7"
 edition = "2021"
 description = "桌角日历与本地提醒"
 
