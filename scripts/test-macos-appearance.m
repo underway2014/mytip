@@ -36,9 +36,9 @@ static void expectPalette(WKWebView *view, BOOL dark) {
     }, [@"WKWebView did not switch to " stringByAppendingString:expected]);
 }
 
-static WKWebView *openPage(NSURL *file) {
+static WKWebView *openPage(NSURL *url) {
     WKWebView *view = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 320, 200)];
-    [view loadFileURL:file allowingReadAccessToURL:file.URLByDeletingLastPathComponent];
+    [view loadRequest:[NSURLRequest requestWithURL:url]];
     waitUntil(^BOOL{ return view.URL != nil && !view.loading; }, @"Page did not load");
     mytip_follow_appearance((__bridge void *)view, false);
     return view;
@@ -62,14 +62,14 @@ int main(int argc, char **argv) {
         NSString *runner = NSProcessInfo.processInfo.environment[@"RUNNER_ENVIRONMENT"];
         if (argc != 2 || ![runner isEqual:@"github-hosted"]) return 2;
         [NSApplication sharedApplication];
-        NSURL *file = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
-        WKWebView *first = openPage(file);
+        NSURL *url = [NSURL URLWithString:[NSString stringWithUTF8String:argv[1]]];
+        WKWebView *first = openPage(url);
         expectPalette(first, YES);
         NSLog(@"Cold dark launch passed");
 
         changePreference(@[@"delete", @"-g", @"AppleInterfaceStyle"]);
         expectPalette(first, NO);
-        WKWebView *second = openPage(file);
+        WKWebView *second = openPage(url);
         expectPalette(second, NO);
         NSLog(@"Live light switch and newly opened light window passed");
 
