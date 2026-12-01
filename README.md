@@ -80,6 +80,33 @@ npm run tauri -- build
 
 Windows 原生构建的 NSIS 安装包位于 `src-tauri/target/release/bundle/nsis/`。Windows GNU x64 交叉构建需要将运行库一起打包，先执行 `npm run tauri -- build --target x86_64-pc-windows-gnu --no-bundle`，再执行 `npm run tauri -- bundle --target x86_64-pc-windows-gnu --config src-tauri/windows-gnu-bundle.json`。
 
+### 应用内检查更新与 OSS 发布
+
+从 0.8.5 起，在「设置 → 当前版本 → 检查更新」查看新版本和更新说明，点「下载安装包」会打开系统浏览器。Windows 用户下载后从托盘退出，再运行安装包覆盖安装。0.8.4 及更早版本的用户可以手动安装 0.8.5 以获得这个入口。
+
+0.8.6 起，应用每次启动后在后台检查一次更新。有可选更新时，桌角卡片显示「发现新版」。低于清单的 `minSupportedVersion` 时，应用提示升级，新增、编辑和重复计划改期须在升级后操作；已有提醒继续投递和处理。登录启动时提示随主窗口留在托盘。离线启动可照常使用，并可在设置中重试。
+
+客户端固定读取 `https://mytip.oss-cn-beijing.aliyuncs.com/lastest.json`。先上传安装包到 `mytip` Bucket 根目录，确认可以匿名下载，再上传清单到 `lastest.json`，设置 `Content-Type: application/json` 和 `Cache-Control: no-cache`。Windows 单平台示例如下：
+
+```json
+{
+  "version": "0.8.6",
+  "minSupportedVersion": "0.8.6",
+  "notes": "启动时检查更新，支持配置最低版本。",
+  "files": ["MyTip_0.8.6_x64-setup.exe"]
+}
+```
+
+`minSupportedVersion` 为可选字段，不能高于 `version`。缺少该字段的旧清单按可选更新处理。当前版本等于最低版本时仍可继续编辑。
+
+`files` 只填写已上传的文件名。发布其他平台时，可追加 `MyTip_0.8.6_universal.dmg` 和 `MyTip_0.8.6_amd64.deb`。版本号使用三段数字，说明使用纯文本。也可从本地安装包生成清单：
+
+```sh
+python3 scripts/oss-release.py 0.8.6 release/MyTip_0.8.6_x64-setup.exe --min-supported-version 0.8.6 --notes "启动时检查更新，支持配置最低版本。" > release/lastest.json
+```
+
+需要自动同步时，在 GitHub Actions 中配置仓库变量 `MYTIP_PUBLISH_OSS=true`，并添加 Secrets `OSS_ACCESS_KEY_ID` 和 `OSS_ACCESS_KEY_SECRET`。发布账号需要安装包和清单的读取、写入权限，这些对象需要允许匿名读取。仓库变量 `MYTIP_MIN_SUPPORTED_VERSION` 用于设置发布门槛。自动发布未指定门槛时沿用线上清单已有的值。工作流从正式 Release 下载三个平台的安装包，逐一上传并校验公开下载内容，再更新清单。重跑旧版本的任务会保留较新的清单。
+
 ### 推送标签并打包
 
 将工作流随项目提交到 GitHub 后，在需要打包的提交上创建并推送 `v主版本.次版本.修订号` 标签。例如：

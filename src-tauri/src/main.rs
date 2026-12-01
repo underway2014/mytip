@@ -10,6 +10,7 @@ mod scenes;
 mod settings;
 mod stage;
 mod store;
+mod updates;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{
@@ -86,6 +87,7 @@ async fn overdue_select(
 }
 #[tauri::command]
 async fn change(app: AppHandle, state: State<'_, Core>, action: Change) -> Result<()> {
+    app.state::<updates::UpdatePolicy>().allow_change(&action)?;
     state.db()?.change(action, now())?;
     state.wake();
     let _ = app.emit("reminders-changed", ());
@@ -196,6 +198,7 @@ fn main() {
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
     builder
+        .manage(updates::UpdatePolicy::default())
         .manage(settings::Opening(Mutex::new(())))
         .manage(backup_ui::DialogLock(Mutex::new(())))
         .manage(StartHidden(AtomicBool::new(
@@ -222,6 +225,8 @@ fn main() {
             settings::write_setting,
             settings::preview_transparency,
             settings::settings_backup,
+            updates::check_update,
+            updates::open_update_download,
             desktop::layout,
             center::center_ready,
             center::center_action,

@@ -2,12 +2,16 @@
 import { onMounted, onUnmounted, ref } from "vue";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
+import UpdateOffer, { type AppUpdate } from "./UpdateOffer.vue";
 import SceneSettings from "./scenes/SceneSettings.vue";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { defaultTransparency, readSettings, watchSettings, type Settings } from "./settings";
 
 const settings = ref<Settings>();
 const appVersion = ref("");
+const update = ref<AppUpdate | null>(null);
+const updateMessage = ref("");
+const checking = ref(false);
 const transparency = ref(defaultTransparency);
 const failure = ref("");
 const saving = ref(false);
@@ -53,6 +57,19 @@ function setTransparency(value: number) {
 async function backup(importing: boolean) {
   try { await invoke("settings_backup", { importing }); } catch (e) { failure.value = String(e); }
 }
+
+async function checkUpdate() {
+  if (checking.value) return;
+  checking.value = true;
+  updateMessage.value = "";
+  try {
+    update.value = await invoke<AppUpdate | null>("check_update");
+    if (!update.value) updateMessage.value = "已是最新版本。";
+  } catch (e) {
+    updateMessage.value = "检查失败。" + String(e);
+  } finally { checking.value = false; }
+}
+
 </script>
 <template>
   <main class="settings">
@@ -102,7 +119,16 @@ async function backup(importing: boolean) {
         <div class="actions"><button class="secondary" @click="backup(false)">导出全部数据…</button><button class="secondary" @click="backup(true)">导入备份…</button></div>
       </section>
     </template>
-    <footer v-if="appVersion">当前版本　{{ appVersion }}</footer>
+    <footer>
+      <div class="row">
+        <span id="app-version">当前版本　{{ appVersion || "读取中…" }}</span>
+        <button class="secondary" :disabled="checking" @click="checkUpdate">{{ checking ? "检查中…" : "检查更新" }}</button>
+      </div>
+      <div aria-live="polite">
+        <UpdateOffer v-if="update" :key="update.version" :update="update" />
+        <p v-if="updateMessage">{{ updateMessage }}</p>
+      </div>
+    </footer>
   </main>
 </template>
 <style scoped>
@@ -110,6 +136,7 @@ async function backup(importing: boolean) {
 h1 { font-size: 24px; }
 section { padding: 14px 0; border-bottom: 1px solid var(--line); }
 footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
+footer p { margin: 8px 0; }
 h2 { font-size: 15px; color: var(--amber); margin: 0 0 7px; }
 .row, .scale { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .row { min-height: 34px; font-size: 14px; }

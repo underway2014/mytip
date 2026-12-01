@@ -19,10 +19,25 @@ import {
 } from "./model";
 import { defaultTransparency, watchSettings } from "./settings";
 import { almanac } from "./almanac";
+import UpdateOffer, { type AppUpdate } from "./UpdateOffer.vue";
 import TodayView from "./TodayView.vue";
 import CalendarView from "./CalendarView.vue";
 import EditorView from "./EditorView.vue";
 import OverdueView from "./OverdueView.vue";
+
+const update = ref<AppUpdate | null>(null);
+const updateDialog = ref<HTMLDialogElement>();
+const showingUpdate = ref(false);
+function showUpdate() {
+  if (!update.value || updateDialog.value?.open) return;
+  showingUpdate.value = true;
+  updateDialog.value?.showModal();
+  void resize();
+}
+function closeUpdate() {
+  showingUpdate.value = false;
+  void resize();
+}
 
 const transparency = ref(defaultTransparency);
 const cardRows = ref(2);
@@ -82,11 +97,11 @@ let visible = true,
 let layoutQueue: Promise<unknown> = Promise.resolve();
 const unlisten: UnlistenFn[] = [];
 function resize(moved = false) {
-  const target = displayed.value;
+  const target = showingUpdate.value ? "update" : displayed.value;
   layoutQueue = layoutQueue
     .catch(() => {})
     .then(() => {
-      if (displayed.value === target && isTauri())
+      if ((showingUpdate.value ? "update" : displayed.value) === target && isTauri())
         return invoke("layout", { view: target, moved });
     })
     .catch((e) => {
@@ -188,6 +203,7 @@ async function openItem(item: Reminder) {
   }
 }
 function add(fromDay = false) {
+  if (update.value?.required) return showUpdate();
   if (view.value === "editor") {
     document.getElementById("title")?.focus();
     return;
@@ -203,6 +219,7 @@ function add(fromDay = false) {
 const editing = ref(false);
 const editingSeries = ref(false);
 function edit(series = false) {
+  if (update.value?.required) return showUpdate();
   editingSeries.value = series;
   editing.value = true;
   formOrigin = "detail";
@@ -270,6 +287,7 @@ async function act(kind: "snooze" | "complete" | "delete" | "skip" | "endseries"
   }
 }
 function key(e: KeyboardEvent) {
+  if (updateDialog.value?.open) return;
   if (e.key === "Escape" && !e.isComposing) {
     e.preventDefault();
     void back();
@@ -371,6 +389,12 @@ onMounted(async () => {
         await go("overdue", "overdue-back");
       }
     }));
+    unlisten.push(await listen<AppUpdate | null>("update-checked", ({ payload }) => {
+      const wasRequired = update.value?.required;
+      update.value = payload;
+      if (!payload) updateDialog.value?.close();
+      if (payload?.required && !wasRequired) showUpdate();
+    }));
     unlisten.push(await listen("open-editor", () => add()));
     await refresh();
     tick();
@@ -378,6 +402,8 @@ onMounted(async () => {
     failure.value = String(e);
   } finally {
     await invoke("ready");
+    // Offline starts remain usable. Settings offers an explicit retry with error details.
+    void invoke("check_update").catch(() => {});
   }
 });
 onUnmounted(() => {
@@ -420,9 +446,10 @@ onUnmounted(() => {
         </button>
         <div v-if="!upcoming.length" class="no-upcoming"><span>暂无后续安排</span><button title="添加提醒" @click="add()">＋ 添加提醒</button></div>
       </div>
-      <footer class="card-footer">
+      <footer class="card-footer" :class="{ 'with-update': update }">
         <button v-if="summary.today.total" id="today-link" @click="go('today', 'today-back')">查看今日全部 {{ summary.today.total }} 条 <span aria-hidden="true">›</span></button>
         <span v-else>今天没有提醒</span>
+        <button v-if="update" class="update-link" @click="showUpdate">{{ update.required ? "需要更新" : "发现新版" }}</button>
       </footer>
     </section>
     <TodayView v-if="listView === 'today'" v-show="displayed === 'today'" :day="today" :end="tomorrow" :split="split"
@@ -524,6 +551,10 @@ onUnmounted(() => {
         </div>
       </template>
     </section>
+    <dialog ref="updateDialog" class="update-dialog" aria-label="应用更新" @close="closeUpdate">
+      <UpdateOffer v-if="update" :key="update.version" :update="update" />
+      <button class="secondary" @click="updateDialog?.close()">{{ update?.required ? "返回日历" : "稍后" }}</button>
+    </dialog>
     <div v-if="failure" role="alert" class="alert">
       {{ failure }}
       <button aria-label="关闭提示" @click="failure = ''">×</button>
@@ -531,3 +562,12 @@ onUnmounted(() => {
     <div role="status" class="toast" :class="{ on: notice }">{{ notice }}</div>
   </main>
 </template>
+
+<style scoped>
+.card-footer.with-update { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.with-update button { width: auto; }
+.with-update .update-link { color: var(--amber); }
+.update-dialog { margin: auto; width: min(300px, 94vw); max-height: 92vh; overflow: auto; padding: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.update-dialog::backdrop { background: rgb(0 0 0 / 25%); }
+.update-dialog > button { margin-top: 6px; }
+</style>

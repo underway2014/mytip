@@ -94,7 +94,7 @@ export async function exerciseSettings({ port, child, evaluate, waitFor, restart
     assert.equal((await value()).transparency, 20, "全新配置默认透明度");
     const version = await settings(invoke("plugin:app|version"));
     assert.match(version, /^\d+\.\d+\.\d+$/);
-    await check(() => settings(`document.querySelector('.settings footer')?.textContent.trim() === ${JSON.stringify("当前版本　" + version)}`), "设置显示当前安装版本 " + version);
+    await check(() => settings(`document.querySelector('#app-version')?.textContent.trim() === ${JSON.stringify("当前版本　" + version)}`), "设置显示当前安装版本 " + version);
     await evaluate(invoke("open_settings"));
     assert.equal((await targets()).filter(selected).length, 1);
     await check(() => evaluate("!!document.querySelector('.card') && innerWidth === 240"), "月历切换为实物预览");

@@ -21,6 +21,8 @@ permissions:
 
 jobs:
   publish:
+    outputs:
+      tag: ${{ steps.source.outputs.tag }}
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -99,3 +101,42 @@ jobs:
             fi
             gh release create "$TAG" --verify-tag --title "MyTip $TAG" --generate-notes "${notes[@]}" "${files[@]}"
           fi
+
+  oss:
+    needs: publish
+    if: needs.publish.outputs.tag != '' && vars.MYTIP_PUBLISH_OSS == 'true'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: mytip-oss-stable
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download published installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh release view "$TAG" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) == false' | grep -qx true
+          gh release download "$TAG" --dir installers --pattern "MyTip_${TAG#v}_*"
+          gh release view "$TAG" --json body --jq .body > release-notes.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Publish installers and update manifest to OSS
+        env:
+          TAG: ${{ needs.publish.outputs.tag }}
+          MYTIP_MIN_SUPPORTED_VERSION: ${{ vars.MYTIP_MIN_SUPPORTED_VERSION }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+        run: |
+          python3 -m pip install oss2==2.19.1
+          version=${TAG#v}
+          python3 scripts/oss-release.py "$version" \
+            "installers/MyTip_${version}_x64-setup.exe" \
+            "installers/MyTip_${version}_universal.dmg" \
+            "installers/MyTip_${version}_amd64.deb" \
+            --notes "$(cat release-notes.txt)" --publish

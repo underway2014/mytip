@@ -22,6 +22,7 @@ fn dimensions(view: &str, card_height: i32) -> Result<(i32, i32)> {
         "calendar" => Ok((336, 520)),
         "overdue" => Ok((336, 370)),
         "editor" => Ok((320, 470)),
+        "update" => Ok((320, 250)),
         "detail" => Ok((320, 290)),
         _ => Err("未知窗口布局".into()),
     }
