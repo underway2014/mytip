@@ -2341,9 +2341,10 @@ dependencies = [
 
 [[package]]
 name = "mytip"
-version = "0.8.9"
+version = "0.8.10"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "chrono",
  "imagesize",
  "open",

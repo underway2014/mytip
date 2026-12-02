@@ -1,10 +1,11 @@
 [package]
 name = "mytip"
-version = "0.8.9"
+version = "0.8.10"
 edition = "2021"
 description = "桌角日历与本地提醒"
 
 [build-dependencies]
+cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]

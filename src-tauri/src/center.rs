@@ -192,6 +192,7 @@ fn reveal(window: &WebviewWindow) -> Result<()> {
             area.position.y + (area.size.height as i32 - outer.height as i32) / 2,
         ))
         .map_err(error)?;
+    #[cfg(not(target_os = "macos"))]
     if let Ok(theme) = window.theme() {
         desktop::update_background(window, theme);
     }

@@ -68,6 +68,10 @@ jobs:
         run: npm run tauri -- build --ci --target ${{ matrix.target }} --config ./ci-version.json -- --locked
         shell: bash
 
+      - name: Verify macOS appearance in WKWebView
+        if: runner.os == 'macOS'
+        run: bash scripts/test-macos-appearance.sh
+
       - name: Verify Windows installer upgrade
         if: runner.os == 'Windows'
         shell: pwsh
