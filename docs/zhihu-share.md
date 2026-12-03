@@ -24,10 +24,10 @@
 
 ## 下载桌角日历 MyTip
 
-**阿里云 OSS 直链（v0.8.10）**，按你的电脑系统选一个：
+**阿里云 OSS 直链（v0.9.0）**，按你的电脑系统选一个：
 
-- [Windows x64 安装包（.exe）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.8.10_x64-setup.exe)
-- [macOS 通用安装包（.dmg，支持 Apple 芯片和 Intel）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.8.10_universal.dmg)
-- [Ubuntu amd64 安装包（.deb）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.8.10_amd64.deb)
+- [Windows x64 安装包（.exe）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.9.0_x64-setup.exe)
+- [macOS 通用安装包（.dmg，支持 Apple 芯片和 Intel）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.9.0_universal.dmg)
+- [Ubuntu amd64 安装包（.deb）](https://mytip.oss-cn-beijing.aliyuncs.com/MyTip_0.9.0_amd64.deb)
 
 **GitHub 下载**可以始终找到最新版本，打开页面后在 Assets 里选对应系统的安装包。[前往 GitHub Releases 下载最新版](https://github.com/underway2014/mytip/releases/latest)
