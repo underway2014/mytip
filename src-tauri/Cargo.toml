@@ -13,6 +13,8 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 open = "5"
 semver = "1"
 tempfile = "3"
+dirs = "7"
+uuid = { version = "1", features = ["serde"] }
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
@@ -25,6 +27,7 @@ base64 = "0.22"
 imagesize = { version = "0.14", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
 winreg = "0.55"
 webview2-com = "0.39"
 windows-core = "0.62"

@@ -2346,6 +2346,7 @@ dependencies = [
  "base64 0.22.1",
  "cc",
  "chrono",
+ "dirs",
  "imagesize",
  "open",
  "reqwest",
@@ -2360,8 +2361,10 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-winrt-notification",
  "tempfile",
+ "uuid",
  "webview2-com",
  "windows-core",
+ "windows-sys 0.61.2",
  "winreg 0.55.0",
  "zip",
 ]

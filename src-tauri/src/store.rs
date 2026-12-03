@@ -470,11 +470,25 @@ impl Store {
                 };
                 let month_day = planned.filter(|_| monthly).map(|date| date.day());
                 let nominal = planned.map(|date| format!("{date:?}"));
-                tx.execute(
+                let inserted = tx.execute(
                     "INSERT INTO reminders(id,title,due,created,updated,repeat_days,series_id,nominal,hourly,month_day,centered,manual)
                      VALUES(?1,?2,?3,?4,?4,?5,CASE WHEN ?6 IS NOT NULL THEN ?1 END,?6,?7,?8,?9,?10) ON CONFLICT(id) DO NOTHING",
                     params![id,title.trim(),due,at,repeat_days,nominal,hourly,month_day,centered,centered && manual],
-                )
+                ).map_err(error)?;
+                if inserted == 0 {
+                    let matches: bool = tx.query_row(
+                        "SELECT title=?2 AND due=?3 AND repeat_days=?4 AND hourly=?5 AND (month_day IS NOT NULL)=?6
+                         FROM reminders WHERE id=?1",
+                        params![id, title.trim(), due, repeat_days, hourly, monthly],
+                        |row| row.get(0),
+                    ).map_err(error)?;
+                    if !matches {
+                        return Err(
+                            "该请求编号已用于其他内容或原提醒已有变动，请在 MyTip 核对".into()
+                        );
+                    }
+                }
+                Ok(inserted)
             }
             Change::Edit {
                 id,

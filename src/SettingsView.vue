@@ -12,6 +12,8 @@ const appVersion = ref("");
 const update = ref<AppUpdate | null>(null);
 const updateMessage = ref("");
 const checking = ref(false);
+const exportingSkill = ref(false);
+const skillMessage = ref("");
 const transparency = ref(defaultTransparency);
 const failure = ref("");
 const saving = ref(false);
@@ -56,6 +58,17 @@ function setTransparency(value: number) {
 }
 async function backup(importing: boolean) {
   try { await invoke("settings_backup", { importing }); } catch (e) { failure.value = String(e); }
+}
+
+async function exportSkill() {
+  exportingSkill.value = true;
+  skillMessage.value = "";
+  try {
+    const path = await invoke<string | null>("export_reminder_skill");
+    if (path) skillMessage.value = "已导出到 " + path;
+  } catch (e) {
+    skillMessage.value = "导出失败。" + String(e);
+  } finally { exportingSkill.value = false; }
 }
 
 async function checkUpdate() {
@@ -115,6 +128,13 @@ async function checkUpdate() {
       </section>
       <SceneSettings/>
       <section>
+        <h2>AI 添加提醒</h2>
+        <p>将 ZIP 中的 mytip-reminders 文件夹解压到本机 AI 助手的技能目录。加载后，就能在对话中添加提醒。助手需支持运行本机程序。</p>
+        <p>提醒保存在本机。对话内容由你使用的 AI 助手处理。</p>
+        <button class="secondary" :disabled="exportingSkill" @click="exportSkill">导出 AI Skill…</button>
+        <p v-if="skillMessage" role="status">{{ skillMessage }}</p>
+      </section>
+      <section>
         <h2>数据与备份</h2>
         <div class="actions"><button class="secondary" @click="backup(false)">导出全部数据…</button><button class="secondary" @click="backup(true)">导入备份…</button></div>
       </section>
@@ -137,6 +157,7 @@ h1 { font-size: 24px; }
 section { padding: 14px 0; border-bottom: 1px solid var(--line); }
 footer { margin-top: 14px; color: var(--muted); font-size: 12px; }
 footer p { margin: 8px 0; }
+[role=status] { overflow-wrap: anywhere; }
 h2 { font-size: 15px; color: var(--amber); margin: 0 0 7px; }
 .row, .scale { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .row { min-height: 34px; font-size: 14px; }

@@ -6,8 +6,10 @@ mod backup_ui;
 mod center;
 mod desktop;
 mod recurrence;
+mod reminder_cli;
 mod scenes;
 mod settings;
+mod skill_export;
 mod stage;
 mod store;
 mod updates;
@@ -86,7 +88,12 @@ async fn overdue_select(
     Ok(changed)
 }
 #[tauri::command]
-async fn change(app: AppHandle, state: State<'_, Core>, action: Change) -> Result<()> {
+async fn change(app: AppHandle, action: Change) -> Result<()> {
+    apply_change(&app, action)
+}
+
+fn apply_change(app: &AppHandle, action: Change) -> Result<()> {
+    let state = app.state::<Core>();
     app.state::<updates::UpdatePolicy>().allow_change(&action)?;
     state.db()?.change(action, now())?;
     state.wake();
@@ -189,8 +196,22 @@ fn scheduler(app: AppHandle, rx: Receiver<()>) {
     }
 }
 fn main() {
+    let args: Vec<_> = std::env::args_os()
+        .skip(1)
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+    let context = tauri::generate_context!();
+    if args.first().is_some_and(|a| a == "reminder") {
+        std::process::exit(reminder_cli::run(&context.config().identifier, &args));
+    }
     let builder =
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if let [_, flag, ticket] = args.as_slice() {
+                if flag == reminder_cli::DISPATCH {
+                    reminder_cli::dispatch(app, ticket);
+                    return;
+                }
+            }
             if !args.iter().any(|s| s == "--autostart") {
                 desktop::show(app);
             }
@@ -231,6 +252,7 @@ fn main() {
             settings::write_setting,
             settings::preview_transparency,
             settings::settings_backup,
+            skill_export::export_reminder_skill,
             updates::check_update,
             updates::open_update_download,
             desktop::layout,
@@ -240,7 +262,7 @@ fn main() {
             center::center_action,
             ready
         ])
-        .setup(|app| {
+        .setup(move |app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let mut db = Store::open(&dir.join("calendar.sqlite3"))?;
@@ -269,6 +291,11 @@ fn main() {
             std::thread::Builder::new()
                 .name("reminders".into())
                 .spawn(move || scheduler(handle, rx))?;
+            if let [flag, ticket] = args.as_slice() {
+                if flag == reminder_cli::DISPATCH {
+                    reminder_cli::dispatch(app.handle(), ticket);
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -299,6 +326,6 @@ fn main() {
                 desktop::hide(window.app_handle());
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("桌角日历启动失败");
 }
