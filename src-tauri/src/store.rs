@@ -24,12 +24,12 @@ pub fn error(e: impl std::fmt::Display) -> String {
 pub struct Reminder {
     pub id: String,
     pub title: String,
-    due: i64,
-    done: Option<i64>,
+    pub due: i64,
+    pub done: Option<i64>,
     notification_failed: bool,
-    repeat_days: u32,
-    hourly: bool,
-    month_day: Option<u32>,
+    pub repeat_days: u32,
+    pub hourly: bool,
+    pub month_day: Option<u32>,
     centered: bool,
     manual: bool,
 }
@@ -317,6 +317,36 @@ impl Store {
             today,
         })
     }
+    pub fn reminder_by_id(&self, id: &str) -> Result<Option<Reminder>> {
+        self.0
+            .query_row(
+                &format!("SELECT {FIELDS} FROM reminders WHERE id=?1"),
+                [id],
+                reminder,
+            )
+            .optional()
+            .map_err(error)
+    }
+
+    pub fn find_pending(
+        &self,
+        title: &str,
+        due: Option<i64>,
+        limit: usize,
+    ) -> Result<Vec<Reminder>> {
+        let mut stmt = self
+            .0
+            .prepare_cached(&format!(
+                "SELECT {FIELDS} FROM reminders WHERE done IS NULL AND instr(title,?1)>0
+             AND (?2 IS NULL OR due=?2) ORDER BY due,id LIMIT ?3"
+            ))
+            .map_err(error)?;
+        let rows = stmt
+            .query_map(params![title, due, limit], reminder)
+            .map_err(error)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(error)
+    }
+
     pub fn repeat_rule(&self, id: &str) -> Result<String> {
         // The head retains the intended local time even when this occurrence was moved.
         let (days, hourly, month_day, nominal): (u32, bool, Option<u32>, Option<String>) = self

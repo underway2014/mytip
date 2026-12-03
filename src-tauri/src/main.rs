@@ -39,6 +39,10 @@ impl Core {
     fn wake(&self) {
         let _ = self.signal.try_send(());
     }
+    fn reminders_changed(&self, app: &AppHandle) {
+        self.wake();
+        let _ = app.emit("reminders-changed", ());
+    }
 }
 #[tauri::command]
 async fn summary(state: State<'_, Core>, day: Option<[i64; 2]>) -> Result<Summary> {
@@ -89,17 +93,18 @@ async fn overdue_select(
 }
 #[tauri::command]
 async fn change(app: AppHandle, action: Change) -> Result<()> {
-    apply_change(&app, action)
-}
-
-fn apply_change(app: &AppHandle, action: Change) -> Result<()> {
     let state = app.state::<Core>();
-    app.state::<updates::UpdatePolicy>().allow_change(&action)?;
-    state.db()?.change(action, now())?;
-    state.wake();
-    let _ = app.emit("reminders-changed", ());
+    let mut db = state.db()?;
+    apply_change(&mut db, &app.state::<updates::UpdatePolicy>(), action)?;
+    drop(db);
+    state.reminders_changed(&app);
     Ok(())
 }
+fn apply_change(db: &mut Store, policy: &updates::UpdatePolicy, action: Change) -> Result<()> {
+    policy.allow_change(&action)?;
+    db.change(action, now())
+}
+
 #[tauri::command]
 fn ready(app: AppHandle) {
     if app.state::<StartHidden>().0.load(Ordering::Relaxed) {

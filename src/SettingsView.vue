@@ -128,9 +128,9 @@ async function checkUpdate() {
       </section>
       <SceneSettings/>
       <section>
-        <h2>AI 添加提醒</h2>
-        <p>将 ZIP 中的 mytip-reminders 文件夹解压到本机 AI 助手的技能目录。加载后，就能在对话中添加提醒。助手需支持运行本机程序。</p>
-        <p>提醒保存在本机。对话内容由你使用的 AI 助手处理。</p>
+        <h2>AI 管理提醒</h2>
+        <p>将 ZIP 中的 mytip-reminders 文件夹解压到本机 AI 助手的技能目录。加载后，就能在对话中添加、编辑和删除提醒。助手需支持运行本机程序。</p>
+        <p>提醒保存在本机。查找时，AI 助手会收到匹配提醒的标题和时间。</p>
         <button class="secondary" :disabled="exportingSkill" @click="exportSkill">导出 AI Skill…</button>
         <p v-if="skillMessage" role="status">{{ skillMessage }}</p>
       </section>
